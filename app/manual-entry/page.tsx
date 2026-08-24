@@ -13,14 +13,10 @@ import {
   CheckCircle2, 
   AlertTriangle, 
   RefreshCw, 
-  ShieldCheck, 
   Clock, 
-  Zap, 
-  ArrowRight,
   Sparkles,
   KeyRound,
   QrCode,
-  Layers,
   X
 } from 'lucide-react';
 
@@ -37,12 +33,20 @@ export default function ManualCommandCenterPage() {
   const [authVerified, setAuthVerified] = useState(false);
   const [authError, setAuthError] = useState(false);
 
-  // Issue Component with Photo Capture State
+  // Issue Component State
   const [selectedInventoryItem, setSelectedInventoryItem] = useState<InventoryItem | null>(null);
   const [componentPhotoBase64, setComponentPhotoBase64] = useState<string | null>(null);
   const [isCapturingPhoto, setIsCapturingPhoto] = useState(false);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
   const [checkoutComplete, setCheckoutComplete] = useState(false);
+
+  // Return Component Photo State
+  const [selectedReturnCheckout, setSelectedReturnCheckout] = useState<CheckoutLogRecord | null>(null);
+  const [returnPhotoBase64, setReturnPhotoBase64] = useState<string | null>(null);
+  const [isCapturingReturnPhoto, setIsCapturingReturnPhoto] = useState(false);
+  const [returnComplete, setReturnComplete] = useState(false);
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const returnVideoRef = useRef<HTMLVideoElement | null>(null);
 
   // Store lists
   const [students, setStudents] = useState<StudentRecord[]>([]);
@@ -71,6 +75,7 @@ export default function ManualCommandCenterPage() {
       setAuthVerified(false);
       setAuthPinInput('');
       setAuthError(false);
+      setActiveCommand(null);
     } else {
       setActiveStudent(null);
       setLookupFeedback({ type: 'error', text: `No student record matches barcode "${raw}"` });
@@ -91,7 +96,7 @@ export default function ManualCommandCenterPage() {
     }
   };
 
-  // Camera video stream for component photo capture
+  // Camera video stream for issue photo capture
   useEffect(() => {
     let stream: MediaStream | null = null;
     if (isCapturingPhoto) {
@@ -109,7 +114,25 @@ export default function ManualCommandCenterPage() {
     };
   }, [isCapturingPhoto]);
 
-  // Snap Photo from Video Stream
+  // Camera video stream for return photo capture
+  useEffect(() => {
+    let stream: MediaStream | null = null;
+    if (isCapturingReturnPhoto) {
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+        .then((s) => {
+          stream = s;
+          if (returnVideoRef.current) {
+            returnVideoRef.current.srcObject = s;
+          }
+        })
+        .catch((err) => console.warn('Return camera photo capture error:', err));
+    }
+    return () => {
+      if (stream) stream.getTracks().forEach(t => t.stop());
+    };
+  }, [isCapturingReturnPhoto]);
+
+  // Snap Photo for Issue
   const handleSnapComponentPhoto = () => {
     if (videoRef.current) {
       const video = videoRef.current;
@@ -122,6 +145,23 @@ export default function ManualCommandCenterPage() {
         const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
         setComponentPhotoBase64(dataUrl);
         setIsCapturingPhoto(false);
+      }
+    }
+  };
+
+  // Snap Photo for Return
+  const handleSnapReturnPhoto = () => {
+    if (returnVideoRef.current) {
+      const video = returnVideoRef.current;
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 480;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        setReturnPhotoBase64(dataUrl);
+        setIsCapturingReturnPhoto(false);
       }
     }
   };
@@ -140,6 +180,19 @@ export default function ManualCommandCenterPage() {
     setCheckoutComplete(true);
   };
 
+  // Complete Return Component Command with Captured Photo
+  const handleExecuteReturnComponent = () => {
+    if (!selectedReturnCheckout) return;
+
+    mockStore.processReturn(
+      selectedReturnCheckout.id,
+      returnPhotoBase64 || selectedReturnCheckout.snapshotUrl
+    );
+
+    refreshState();
+    setReturnComplete(true);
+  };
+
   return (
     <div className="min-h-screen bg-black text-gray-100 flex flex-col">
       <Navbar />
@@ -153,16 +206,16 @@ export default function ManualCommandCenterPage() {
               <Terminal className="w-7 h-7 text-cyan-400" /> Manual Barcode Command Center
             </h1>
             <p className="text-sm text-gray-400 mt-1">
-              Key or scan student barcode (`I-16/1109`) to unlock Class IX A command dispatch menu and component photo logs.
+              Key or scan student barcode (`I-16/1109`) to unlock Class IX A command dispatch menu and photo verified logs.
             </p>
           </div>
 
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 text-xs font-medium">
-            <Sparkles className="w-3.5 h-3.5" /> Direct Command Mode
+            <Sparkles className="w-3.5 h-3.5" /> Mandatory Photo Verification Active
           </div>
         </div>
 
-        {/* Top Search Input Bar */}
+        {/* Search Input Bar */}
         <div className="glass-panel p-6 rounded-3xl border border-white/10 flex flex-col gap-4">
           <label className="text-xs font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-2">
             <Search className="w-4 h-4 text-cyan-400" /> Enter / Scan Student Barcode or Admission Number
@@ -270,12 +323,12 @@ export default function ManualCommandCenterPage() {
                     </form>
                   ) : (
                     <p className="text-xs text-emerald-300 flex items-center gap-1.5 font-medium">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Student Identity Auth Verified (PIN: 123456)
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Identity Verified (PIN: 123456)
                     </p>
                   )}
 
                   {authError && (
-                    <p className="text-[10px] text-red-400 text-center font-medium">Invalid 6-digit PIN code. Use default 123456.</p>
+                    <p className="text-[10px] text-red-400 text-center font-medium">Invalid PIN. Use default 123456.</p>
                   )}
                 </div>
 
@@ -293,13 +346,13 @@ export default function ManualCommandCenterPage() {
                   <h3 className="text-base font-bold text-white flex items-center gap-2">
                     <Terminal className="w-5 h-5 text-cyan-400" /> Executable Commands for {activeStudent.fullName}
                   </h3>
-                  <span className="text-xs text-gray-400">Select Command to Run</span>
+                  <span className="text-xs text-gray-400">Select Command</span>
                 </div>
 
-                {/* 6 Actionable Command Cards */}
+                {/* 4 Command Cards */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   
-                  {/* Cmd 01: Issue Component (With Mandatory Photo Capture) */}
+                  {/* Cmd 01: Issue Component */}
                   <button
                     onClick={() => {
                       setActiveCommand('ISSUE');
@@ -319,14 +372,19 @@ export default function ManualCommandCenterPage() {
                     <div>
                       <h4 className="text-sm font-bold text-white">[Cmd 01] Issue Component</h4>
                       <p className="text-xs text-gray-400 mt-1">
-                        Select hardware component & snap mandatory live component photo before checkout.
+                        Select component & snap mandatory checkout photo.
                       </p>
                     </div>
                   </button>
 
-                  {/* Cmd 02: Quick Return */}
+                  {/* Cmd 02: Return Component (With Photo Verification) */}
                   <button
-                    onClick={() => setActiveCommand('RETURN')}
+                    onClick={() => {
+                      setActiveCommand('RETURN');
+                      setSelectedReturnCheckout(null);
+                      setReturnPhotoBase64(null);
+                      setReturnComplete(false);
+                    }}
                     className={`p-4 rounded-2xl border text-left flex items-start gap-3 transition-all ${
                       activeCommand === 'RETURN'
                         ? 'bg-emerald-500/20 border-emerald-400 text-white shadow-glow'
@@ -337,9 +395,9 @@ export default function ManualCommandCenterPage() {
                       <RefreshCw className="w-5 h-5" />
                     </div>
                     <div>
-                      <h4 className="text-sm font-bold text-white">[Cmd 02] Quick Return Component</h4>
+                      <h4 className="text-sm font-bold text-white">[Cmd 02] Return Component (Photo Verified)</h4>
                       <p className="text-xs text-gray-400 mt-1">
-                        Process hardware return for active loan records.
+                        Snap mandatory photo of returned component to verify condition.
                       </p>
                     </div>
                   </button>
@@ -359,12 +417,12 @@ export default function ManualCommandCenterPage() {
                     <div>
                       <h4 className="text-sm font-bold text-white">[Cmd 03] View Loan Audit Trail</h4>
                       <p className="text-xs text-gray-400 mt-1">
-                        Inspect active and historical checkout logs with captured photos.
+                        Inspect active and historical loans with issue & return photos.
                       </p>
                     </div>
                   </button>
 
-                  {/* Cmd 04: Update Barcodes */}
+                  {/* Cmd 04: Reassign Barcodes */}
                   <button
                     onClick={() => setActiveCommand('REBIND')}
                     className={`p-4 rounded-2xl border text-left flex items-start gap-3 transition-all ${
@@ -386,7 +444,7 @@ export default function ManualCommandCenterPage() {
 
                 </div>
 
-                {/* Active Command Execution Workspace Panel */}
+                {/* Cmd 01 Workspace Panel: Issue Component with Photo */}
                 {activeCommand === 'ISSUE' && (
                   <div className="p-6 rounded-2xl bg-zinc-950 border border-cyan-500/40 flex flex-col gap-4 mt-2">
                     <h4 className="text-sm font-bold text-white flex items-center gap-2">
@@ -398,7 +456,7 @@ export default function ManualCommandCenterPage() {
                         <CheckCircle2 className="w-8 h-8 text-emerald-400" />
                         <p className="text-sm font-bold text-white">Component Successfully Issued!</p>
                         <p className="text-xs text-gray-300">
-                          {selectedInventoryItem?.name} logged to {activeStudent.fullName} with verified component photo.
+                          {selectedInventoryItem?.name} logged to {activeStudent.fullName} with verified checkout photo.
                         </p>
                         <button
                           onClick={() => {
@@ -440,7 +498,7 @@ export default function ManualCommandCenterPage() {
                         {selectedInventoryItem && (
                           <div className="flex flex-col gap-3 pt-2 border-t border-white/10">
                             <p className="text-gray-300 font-semibold">
-                              2. Mandatory Component Photo Capture for <span className="text-cyan-400">{selectedInventoryItem.name}</span>:
+                              2. Mandatory Component Checkout Photo for <span className="text-cyan-400">{selectedInventoryItem.name}</span>:
                             </p>
 
                             {!componentPhotoBase64 ? (
@@ -458,7 +516,7 @@ export default function ManualCommandCenterPage() {
                                 ) : (
                                   <div className="flex flex-col items-center gap-2">
                                     <Camera className="w-8 h-8 text-cyan-400" />
-                                    <p className="text-xs text-gray-400">Capture live camera photo of the component being handed to student.</p>
+                                    <p className="text-xs text-gray-400">Capture live camera photo of the component being issued.</p>
                                     <button
                                       onClick={() => setIsCapturingPhoto(true)}
                                       className="glass-button-primary px-4 py-2 rounded-xl text-xs flex items-center gap-2 mt-1"
@@ -494,37 +552,116 @@ export default function ManualCommandCenterPage() {
                   </div>
                 )}
 
+                {/* Cmd 02 Workspace Panel: Return Component with Mandatory Photo */}
                 {activeCommand === 'RETURN' && (
                   <div className="p-6 rounded-2xl bg-zinc-950 border border-emerald-500/40 flex flex-col gap-4 mt-2">
                     <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                      <RefreshCw className="w-4 h-4 text-emerald-400" /> Execute Cmd 02: Quick Return Component
+                      <RefreshCw className="w-4 h-4 text-emerald-400" /> Execute Cmd 02: Component Return & Photo Verification
                     </h4>
 
-                    <div className="flex flex-col gap-2">
-                      {checkoutLogs.filter(c => c.studentId === activeStudent.id && c.actionType === 'CHECKOUT').length === 0 ? (
-                        <p className="text-xs text-gray-400 italic">No active borrowed components logged for {activeStudent.fullName}.</p>
-                      ) : (
-                        checkoutLogs
-                          .filter(c => c.studentId === activeStudent.id && c.actionType === 'CHECKOUT')
-                          .map((log) => (
-                            <div key={log.id} className="p-3 rounded-xl bg-zinc-900 border border-white/10 flex items-center justify-between text-xs">
-                              <div>
-                                <p className="font-bold text-white">{log.itemName}</p>
-                                <p className="text-[10px] text-gray-400">Due: {new Date(log.dueDate).toLocaleDateString()}</p>
+                    {returnComplete ? (
+                      <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-center flex flex-col items-center gap-2">
+                        <CheckCircle2 className="w-8 h-8 text-emerald-400" />
+                        <p className="text-sm font-bold text-white">Return Successfully Verified & Logged!</p>
+                        <p className="text-xs text-gray-300">
+                          {selectedReturnCheckout?.itemName} returned by {activeStudent.fullName} with verified return photo.
+                        </p>
+                        <button
+                          onClick={() => {
+                            setActiveCommand(null);
+                            setSelectedReturnCheckout(null);
+                            setReturnPhotoBase64(null);
+                          }}
+                          className="mt-2 glass-button-primary px-4 py-2 rounded-xl text-xs"
+                        >
+                          Done / Close Command
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-4 text-xs">
+                        <p className="text-gray-300">1. Select Active Loan to Return:</p>
+                        <div className="flex flex-col gap-2">
+                          {checkoutLogs.filter(c => c.studentId === activeStudent.id && c.actionType === 'CHECKOUT').length === 0 ? (
+                            <p className="text-xs text-gray-400 italic">No active borrowed components logged for {activeStudent.fullName}.</p>
+                          ) : (
+                            checkoutLogs
+                              .filter(c => c.studentId === activeStudent.id && c.actionType === 'CHECKOUT')
+                              .map((log) => (
+                                <button
+                                  key={log.id}
+                                  onClick={() => setSelectedReturnCheckout(log)}
+                                  className={`p-3 rounded-xl border text-left flex items-center justify-between transition-all ${
+                                    selectedReturnCheckout?.id === log.id
+                                      ? 'bg-emerald-500/20 border-emerald-400 text-white shadow-glow'
+                                      : 'bg-zinc-900 border-white/10 hover:border-white/20 text-gray-300'
+                                  }`}
+                                >
+                                  <div>
+                                    <p className="font-bold text-white">{log.itemName}</p>
+                                    <p className="text-[10px] text-gray-400">Issued: {new Date(log.timestamp).toLocaleDateString()} • Due: {new Date(log.dueDate).toLocaleDateString()}</p>
+                                  </div>
+                                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold">
+                                    Select for Return
+                                  </span>
+                                </button>
+                              ))
+                          )}
+                        </div>
+
+                        {selectedReturnCheckout && (
+                          <div className="flex flex-col gap-3 pt-2 border-t border-white/10">
+                            <p className="text-gray-300 font-semibold">
+                              2. Mandatory Return Photo Verification for <span className="text-emerald-400">{selectedReturnCheckout.itemName}</span>:
+                            </p>
+
+                            {!returnPhotoBase64 ? (
+                              <div className="flex flex-col items-center justify-center p-4 rounded-xl bg-black border border-dashed border-emerald-500/40 text-center gap-3">
+                                {isCapturingReturnPhoto ? (
+                                  <div className="w-full flex flex-col items-center gap-3">
+                                    <video ref={returnVideoRef} autoPlay playsInline muted className="w-64 h-48 rounded-xl object-cover border border-white/20" />
+                                    <button
+                                      onClick={handleSnapReturnPhoto}
+                                      className="glass-button-primary px-4 py-2 rounded-xl text-xs flex items-center gap-2"
+                                    >
+                                      <Camera className="w-4 h-4" /> Snap Return Photo Now
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <div className="flex flex-col items-center gap-2">
+                                    <Camera className="w-8 h-8 text-emerald-400" />
+                                    <p className="text-xs text-gray-400">Snap live photo of returned component to verify condition & pin stability.</p>
+                                    <button
+                                      onClick={() => setIsCapturingReturnPhoto(true)}
+                                      className="glass-button-primary px-4 py-2 rounded-xl text-xs flex items-center gap-2 mt-1"
+                                    >
+                                      Start Camera & Snap Return Photo
+                                    </button>
+                                  </div>
+                                )}
                               </div>
-                              <button
-                                onClick={() => {
-                                  mockStore.processReturn(log.id);
-                                  refreshState();
-                                }}
-                                className="glass-button-primary px-3 py-1.5 rounded-xl text-xs"
-                              >
-                                Confirm Return
-                              </button>
-                            </div>
-                          ))
-                      )}
-                    </div>
+                            ) : (
+                              <div className="flex flex-col items-center gap-3 p-3 rounded-xl bg-black border border-emerald-500/40">
+                                <img src={returnPhotoBase64} alt="Captured return component" className="w-48 h-36 rounded-xl object-cover border border-emerald-400" />
+                                <div className="flex gap-2">
+                                  <button
+                                    onClick={() => setReturnPhotoBase64(null)}
+                                    className="glass-button-secondary px-3 py-1.5 rounded-xl text-xs"
+                                  >
+                                    Retake Photo
+                                  </button>
+                                  <button
+                                    onClick={handleExecuteReturnComponent}
+                                    className="glass-button-primary px-5 py-1.5 rounded-xl text-xs font-bold shadow-glow"
+                                  >
+                                    Confirm Return with Photo
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -538,12 +675,12 @@ export default function ManualCommandCenterPage() {
                       {checkoutLogs.filter(c => c.studentId === activeStudent.id).map((log) => (
                         <div key={log.id} className="p-3 rounded-xl bg-zinc-900 border border-white/10 flex items-center justify-between text-xs">
                           <div className="flex items-center gap-3">
-                            {log.snapshotUrl && (
-                              <img src={log.snapshotUrl} alt={log.itemName} className="w-10 h-10 rounded-lg object-cover border border-white/10" />
+                            {(log.returnPhoto || log.componentPhoto || log.snapshotUrl) && (
+                              <img src={log.returnPhoto || log.componentPhoto || log.snapshotUrl} alt={log.itemName} className="w-10 h-10 rounded-lg object-cover border border-white/10" />
                             )}
                             <div>
                               <p className="font-bold text-white">{log.itemName}</p>
-                              <p className="text-[10px] text-gray-400">{new Date(log.timestamp).toLocaleString()}</p>
+                              <p className="text-[10px] text-gray-400">{new Date(log.timestamp).toLocaleString()} • {log.conditionStatus}</p>
                             </div>
                           </div>
                           <span className={`text-[10px] px-2 py-0.5 rounded font-bold ${

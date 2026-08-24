@@ -36,7 +36,8 @@ export interface CheckoutLogRecord {
   dueDate: string;
   conditionStatus: string;
   snapshotUrl?: string; // Captured photo of component being issued
-  componentPhoto?: string; // High-res component snapshot
+  componentPhoto?: string; // High-res component snapshot during checkout
+  returnPhoto?: string; // High-res component snapshot during return
 }
 
 export const INITIAL_INVENTORY_SEED: InventoryItem[] = [

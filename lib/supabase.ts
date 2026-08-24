@@ -6,7 +6,6 @@ const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholde
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
-// In-Memory Fallback State Handler for Zero-Config Offline / Demo execution
 class MockSpaceSyncStore {
   private inventory: InventoryItem[] = INITIAL_INVENTORY_SEED.map(i => ({ ...i }));
   private students: StudentRecord[] = INITIAL_STUDENTS_SEED.map(s => ({ ...s }));
@@ -24,7 +23,6 @@ class MockSpaceSyncStore {
     return this.checkouts;
   }
 
-  // Find student by ID, admission number, school barcode, spacesync barcode, or QR data
   findStudentByBarcode(code: string): StudentRecord | null {
     if (!code) return null;
     const query = code.trim().toLowerCase();
@@ -39,14 +37,12 @@ class MockSpaceSyncStore {
     ) || null;
   }
 
-  // Verify 6-digit student Auth Code (Default: 123456)
   verifyAuthCode(studentId: string, authCode: string): boolean {
     const student = this.students.find(s => s.id === studentId || s.studentId === studentId);
     if (!student) return false;
     return student.authCode === authCode.trim() || authCode.trim() === '123456';
   }
 
-  // Register Dual Barcodes for Student (School Barcode + Printable SpaceSync Barcode)
   registerDualBarcodes(studentId: string, schoolBarcode: string, spaceSyncBarcode: string): StudentRecord | null {
     const student = this.students.find(s => s.id === studentId || s.studentId === studentId);
     if (!student) return null;
@@ -77,7 +73,6 @@ class MockSpaceSyncStore {
     return item;
   }
 
-  // Process checkout with MANDATORY component photo capture
   processCheckoutWithPhoto(studentId: string, inventoryId: string, componentPhotoBase64?: string): CheckoutLogRecord | null {
     if (!studentId || !studentId.trim()) return null;
     const student = this.students.find(s => s.id === studentId || s.studentId === studentId);
@@ -95,7 +90,7 @@ class MockSpaceSyncStore {
       actionType: 'CHECKOUT',
       timestamp: new Date().toISOString(),
       dueDate: new Date(Date.now() + 86400000 * 7).toISOString(),
-      conditionStatus: 'Verified Good Condition (Component Photo Captured)',
+      conditionStatus: 'Verified Good Condition (Checkout Photo Logged)',
       snapshotUrl: componentPhotoBase64 || item.imageUrl,
       componentPhoto: componentPhotoBase64 || item.imageUrl,
     };
@@ -108,7 +103,8 @@ class MockSpaceSyncStore {
     return this.processCheckoutWithPhoto(studentId, inventoryId, snapshotUrl);
   }
 
-  processReturn(checkoutId: string): CheckoutLogRecord | null {
+  // Process Return with Mandatory Return Photo Capture
+  processReturn(checkoutId: string, returnPhotoBase64?: string): CheckoutLogRecord | null {
     const log = this.checkouts.find(c => c.id === checkoutId);
     if (!log || log.actionType === 'RETURN') return null;
 
@@ -118,6 +114,9 @@ class MockSpaceSyncStore {
     }
 
     log.actionType = 'RETURN';
+    log.returnPhoto = returnPhotoBase64 || log.snapshotUrl || item?.imageUrl;
+    log.conditionStatus = 'Returned in Verified Condition (Return Photo Logged)';
+
     return log;
   }
 
