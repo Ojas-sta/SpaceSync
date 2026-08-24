@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Navbar from '@/components/Navbar';
+import ReturnAuditCard from '@/components/ReturnAuditCard';
 import { mockStore } from '@/lib/supabase';
 import { InventoryItem, CheckoutLogRecord } from '@/lib/seed-data';
 import { 
@@ -331,68 +332,69 @@ export default function InventoryPage() {
           </div>
         </div>
 
-        {/* Active Checkout Stream with Photo Return Verification Modal */}
-        <div className="glass-panel p-6 rounded-3xl border border-white/10">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <Clock className="w-5 h-5 text-cyan-400" /> Active Student Checkout Stream
-            </h3>
-            <span className="text-xs text-gray-400">{checkoutLogs.filter(c => c.actionType === 'CHECKOUT').length} Active Loans</span>
+        {/* Active Checkout & Dual-Photo Return Verification Stream */}
+        <div className="glass-panel p-6 rounded-3xl border border-white/10 flex flex-col gap-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-4">
+            <div>
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <Clock className="w-5 h-5 text-cyan-400" /> Active Loans & Verified Return Ledger
+              </h3>
+              <p className="text-xs text-gray-400 mt-0.5">
+                Displays real-time borrowing activity alongside side-by-side issue vs return photo logs.
+              </p>
+            </div>
+            <span className="text-xs text-gray-400 font-mono">
+              {checkoutLogs.filter(c => c.actionType === 'CHECKOUT').length} Active Loans • {checkoutLogs.filter(c => c.actionType === 'RETURN').length} Verified Returns
+            </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="flex flex-col gap-4">
             {checkoutLogs.map((log) => {
-              const isOverdue = log.actionType === 'CHECKOUT' && new Date(log.dueDate) < new Date();
+              if (log.actionType === 'RETURN') {
+                return <ReturnAuditCard key={log.id} log={log} />;
+              }
+
+              const isOverdue = new Date(log.dueDate) < new Date();
 
               return (
                 <div
                   key={log.id}
                   className={`p-4 rounded-2xl border flex items-center justify-between transition-all ${
-                    log.actionType === 'RETURN'
-                      ? 'bg-zinc-950/40 border-white/5 opacity-60'
-                      : isOverdue
-                      ? 'bg-amber-500/10 border-amber-500/30'
-                      : 'bg-zinc-900 border-cyan-500/20'
+                    isOverdue ? 'bg-amber-500/10 border-amber-500/30' : 'bg-zinc-900 border-cyan-500/20'
                   }`}
                 >
                   <div className="flex items-center gap-3">
-                    {(log.returnPhoto || log.componentPhoto || log.snapshotUrl) && (
-                      <img src={log.returnPhoto || log.componentPhoto || log.snapshotUrl} alt={log.itemName} className="w-12 h-12 rounded-xl object-cover border border-white/15" />
+                    {(log.componentPhoto || log.snapshotUrl) && (
+                      <img src={log.componentPhoto || log.snapshotUrl} alt={log.itemName} className="w-14 h-14 rounded-xl object-cover border border-white/15" />
                     )}
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-white text-sm">{log.itemName}</span>
                         <span className={`text-[9px] uppercase px-2 py-0.5 rounded font-bold ${
-                          log.actionType === 'RETURN'
-                            ? 'bg-emerald-500/20 text-emerald-400'
-                            : isOverdue
-                            ? 'bg-amber-500/20 text-amber-400'
-                            : 'bg-cyan-500/20 text-cyan-400'
+                          isOverdue ? 'bg-amber-500/20 text-amber-400' : 'bg-cyan-500/20 text-cyan-400'
                         }`}>
-                          {log.actionType === 'RETURN' ? 'Returned (Photo Verified)' : isOverdue ? 'Overdue' : 'Active Checkout'}
+                          {isOverdue ? 'Overdue' : 'Active Checkout'}
                         </span>
                       </div>
                       <p className="text-xs text-gray-300 mt-1">
                         Borrower: <span className="text-white font-semibold">{log.studentName}</span>
                       </p>
                       <p className="text-[10px] text-gray-400 font-mono mt-0.5">
-                        Due: {new Date(log.dueDate).toLocaleDateString()}
+                        Issued: {new Date(log.timestamp).toLocaleString()} • Due: {new Date(log.dueDate).toLocaleDateString()}
                       </p>
                     </div>
                   </div>
 
-                  {log.actionType === 'CHECKOUT' && (
-                    <button
-                      onClick={() => {
-                        setSelectedReturnCheckout(log);
-                        setReturnPhotoBase64(null);
-                        setIsCapturingReturnPhoto(false);
-                      }}
-                      className="glass-button-primary px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 shadow-glow"
-                    >
-                      <Camera className="w-3.5 h-3.5" /> Return (Photo)
-                    </button>
-                  )}
+                  <button
+                    onClick={() => {
+                      setSelectedReturnCheckout(log);
+                      setReturnPhotoBase64(null);
+                      setIsCapturingReturnPhoto(false);
+                    }}
+                    className="glass-button-primary px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-glow"
+                  >
+                    <Camera className="w-3.5 h-3.5" /> Return (Photo)
+                  </button>
                 </div>
               );
             })}

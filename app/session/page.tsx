@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Navbar from '@/components/Navbar';
+import ReturnAuditCard from '@/components/ReturnAuditCard';
 import { mockStore, BatchCheckoutItemRequest } from '@/lib/supabase';
 import { StudentRecord, InventoryItem, CheckoutLogRecord } from '@/lib/seed-data';
 import { 
@@ -628,33 +629,21 @@ function SessionContent() {
           </div>
         )}
 
-        {/* Tab 3: Loan History */}
+        {/* Tab 3: Loan History & Dual Photo Return Audit Logs */}
         {activeTab === 'LOANS' && (
           <div className="glass-panel p-6 sm:p-8 rounded-3xl border border-white/10 flex flex-col gap-6 animate-fadeIn">
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
-              <Clock className="w-5 h-5 text-violet-400" /> Personal Loan Audit Trail for {student.fullName}
-            </h2>
+            <div>
+              <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                <Clock className="w-5 h-5 text-violet-400" /> Personal Loan & Return Photo Audit Ledger
+              </h2>
+              <p className="text-xs text-gray-400 mt-1">
+                Inspect side-by-side issue vs return snapshots, timestamps, borrower identity, and return verification notes.
+              </p>
+            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="flex flex-col gap-6">
               {myAllLogs.map((log) => (
-                <div key={log.id} className="p-4 rounded-2xl bg-zinc-950 border border-white/10 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    {(log.returnPhoto || log.componentPhoto || log.snapshotUrl) && (
-                      <img src={log.returnPhoto || log.componentPhoto || log.snapshotUrl} alt={log.itemName} className="w-14 h-14 rounded-xl object-cover border border-white/15" />
-                    )}
-                    <div>
-                      <p className="font-bold text-white text-sm">{log.itemName}</p>
-                      <p className="text-[10px] text-gray-400 mt-0.5">{new Date(log.timestamp).toLocaleString()}</p>
-                      <p className="text-[10px] text-cyan-400 mt-0.5">{log.conditionStatus}</p>
-                    </div>
-                  </div>
-
-                  <span className={`text-[10px] uppercase font-bold px-2.5 py-1 rounded-full ${
-                    log.actionType === 'CHECKOUT' ? 'bg-cyan-500/20 text-cyan-400' : 'bg-emerald-500/20 text-emerald-400'
-                  }`}>
-                    {log.actionType}
-                  </span>
-                </div>
+                <ReturnAuditCard key={log.id} log={log} />
               ))}
             </div>
           </div>

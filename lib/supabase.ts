@@ -90,7 +90,7 @@ class MockSpaceSyncStore {
     const log: CheckoutLogRecord = {
       id: `chk-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       studentId: student ? student.id : studentId,
-      studentName: student ? student.fullName : 'Guest Student',
+      studentName: student ? `${student.fullName} (${student.studentId})` : 'Guest Student',
       inventoryId: item.id,
       itemName: item.name,
       actionType: 'CHECKOUT',
@@ -105,7 +105,6 @@ class MockSpaceSyncStore {
     return log;
   }
 
-  // Multi-Component Batch Checkout in 1 Session
   processBatchCheckoutWithPhotos(studentId: string, requests: BatchCheckoutItemRequest[]): CheckoutLogRecord[] {
     const results: CheckoutLogRecord[] = [];
     for (const req of requests) {
@@ -121,7 +120,7 @@ class MockSpaceSyncStore {
     return this.processCheckoutWithPhoto(studentId, inventoryId, snapshotUrl);
   }
 
-  processReturn(checkoutId: string, returnPhotoBase64?: string): CheckoutLogRecord | null {
+  processReturn(checkoutId: string, returnPhotoBase64?: string, returnedByName?: string): CheckoutLogRecord | null {
     const log = this.checkouts.find(c => c.id === checkoutId);
     if (!log || log.actionType === 'RETURN') return null;
 
@@ -131,6 +130,8 @@ class MockSpaceSyncStore {
     }
 
     log.actionType = 'RETURN';
+    log.returnTimestamp = new Date().toISOString();
+    log.returnedByName = returnedByName || log.studentName;
     log.returnPhoto = returnPhotoBase64 || log.snapshotUrl || item?.imageUrl;
     log.conditionStatus = 'Returned in Verified Condition (Return Photo Logged)';
 
@@ -159,6 +160,8 @@ class MockSpaceSyncStore {
     this.checkouts.forEach(log => {
       if (log.actionType === 'CHECKOUT') {
         log.actionType = 'RETURN';
+        log.returnTimestamp = new Date().toISOString();
+        log.returnedByName = 'System Admin (Bulk Clear)';
         const item = this.inventory.find(i => i.id === log.inventoryId);
         if (item) {
           item.availableQty = Math.min(item.totalQty, item.availableQty + 1);

@@ -28,14 +28,16 @@ export interface StudentRecord {
 export interface CheckoutLogRecord {
   id: string;
   studentId: string;
-  studentName: string;
+  studentName: string; // Who issued / borrowed
   inventoryId: string;
   itemName: string;
   actionType: 'CHECKOUT' | 'RETURN';
-  timestamp: string;
+  timestamp: string; // Issued timestamp
+  returnTimestamp?: string; // Returned timestamp
+  returnedByName?: string; // Who returned / verified return
   dueDate: string;
   conditionStatus: string;
-  snapshotUrl?: string; // Captured photo of component being issued
+  snapshotUrl?: string; // High-res checkout photo
   componentPhoto?: string; // High-res component snapshot during checkout
   returnPhoto?: string; // High-res component snapshot during return
 }
@@ -192,8 +194,9 @@ export const INITIAL_CHECKOUTS_SEED: CheckoutLogRecord[] = [
     actionType: 'CHECKOUT',
     timestamp: new Date(Date.now() - 86400000 * 2).toISOString(),
     dueDate: new Date(Date.now() + 86400000 * 5).toISOString(),
-    conditionStatus: 'Good Working Order (Photo Verified)',
+    conditionStatus: 'Good Working Order (Checkout Photo Logged)',
     snapshotUrl: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=400&q=80',
+    componentPhoto: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=400&q=80',
   },
   {
     id: 'chk-102',
@@ -201,10 +204,14 @@ export const INITIAL_CHECKOUTS_SEED: CheckoutLogRecord[] = [
     studentName: 'ADYANSH SHARMA',
     inventoryId: 'inv-mpu6050-003',
     itemName: 'MPU6050 6-Axis Gyroscope & Accelerometer',
-    actionType: 'CHECKOUT',
+    actionType: 'RETURN',
     timestamp: new Date(Date.now() - 86400000 * 6).toISOString(),
+    returnTimestamp: new Date(Date.now() - 86400000 * 1).toISOString(),
+    returnedByName: 'ADYANSH SHARMA (I-16/1109)',
     dueDate: new Date(Date.now() - 86400000 * 1).toISOString(),
-    conditionStatus: 'Good Working Order',
+    conditionStatus: 'Returned in Verified Condition (Return Photo Logged)',
     snapshotUrl: 'https://images.unsplash.com/photo-1608564697071-ddf911d81370?auto=format&fit=crop&w=400&q=80',
+    componentPhoto: 'https://images.unsplash.com/photo-1608564697071-ddf911d81370?auto=format&fit=crop&w=400&q=80',
+    returnPhoto: 'https://images.unsplash.com/photo-1608564697071-ddf911d81370?auto=format&fit=crop&w=400&q=80',
   },
 ];
