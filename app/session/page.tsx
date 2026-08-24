@@ -60,6 +60,13 @@ function SessionContent() {
   const borrowVideoRef = useRef<HTMLVideoElement | null>(null);
   const returnVideoRef = useRef<HTMLVideoElement | null>(null);
 
+  // Multi-Angle Facial Recognition Enrollment State
+  const [showFaceEnrollModal, setShowFaceEnrollModal] = useState(false);
+  const [faceAngleStep, setFaceAngleStep] = useState<1 | 2 | 3>(1);
+  const [capturedFacePhotos, setCapturedFacePhotos] = useState<string[]>([]);
+  const [isCapturingFace, setIsCapturingFace] = useState(false);
+  const faceVideoRef = useRef<HTMLVideoElement | null>(null);
+
   useEffect(() => {
     refreshSession();
   }, [studentIdParam]);
@@ -70,6 +77,50 @@ function SessionContent() {
     setStudent(found);
     setInventoryList([...mockStore.getInventory()]);
     setCheckoutLogs([...mockStore.getCheckouts()]);
+  };
+
+  // Camera stream for Facial Recognition Enrollment
+  useEffect(() => {
+    let stream: MediaStream | null = null;
+    if (isCapturingFace) {
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } })
+        .then((s) => {
+          stream = s;
+          if (faceVideoRef.current) faceVideoRef.current.srcObject = s;
+        })
+        .catch((err) => console.warn('Face video stream error:', err));
+    }
+    return () => {
+      if (stream) stream.getTracks().forEach(t => t.stop());
+    };
+  }, [isCapturingFace]);
+
+  const handleSnapFaceAnglePhoto = () => {
+    if (faceVideoRef.current) {
+      const video = faceVideoRef.current;
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 480;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        
+        const newPhotos = [...capturedFacePhotos, dataUrl];
+        setCapturedFacePhotos(newPhotos);
+
+        if (faceAngleStep < 3) {
+          setFaceAngleStep((prev) => (prev + 1) as 1 | 2 | 3);
+        } else {
+          // Finished capturing 3 facial angles! Update profile & facial data
+          if (student) {
+            mockStore.updateStudentFacialData(student.id, newPhotos[0], newPhotos);
+            refreshSession();
+          }
+          setIsCapturingFace(false);
+        }
+      }
+    }
   };
 
   // Camera stream for Borrow batch photo
@@ -234,12 +285,26 @@ function SessionContent() {
             </div>
           </div>
 
-          <button
-            onClick={() => router.push('/scan')}
-            className="px-4 py-2.5 rounded-2xl bg-zinc-900 border border-white/15 text-gray-300 hover:text-white text-xs font-semibold flex items-center gap-2 transition-all hover:bg-white/10"
-          >
-            <LogOut className="w-4 h-4 text-red-400" /> End Student Session
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => {
+                setShowFaceEnrollModal(true);
+                setFaceAngleStep(1);
+                setCapturedFacePhotos([]);
+                setIsCapturingFace(false);
+              }}
+              className="px-4 py-2.5 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 hover:text-white text-xs font-semibold flex items-center gap-2 transition-all hover:bg-cyan-500/20"
+            >
+              <Camera className="w-4 h-4 text-cyan-400" /> Update Facial Recognition Photos ({student.facePhotos?.length || 1} Angles)
+            </button>
+
+            <button
+              onClick={() => router.push('/scan')}
+              className="px-4 py-2.5 rounded-2xl bg-zinc-900 border border-white/15 text-gray-300 hover:text-white text-xs font-semibold flex items-center gap-2 transition-all hover:bg-white/10"
+            >
+              <LogOut className="w-4 h-4 text-red-400" /> End Session
+            </button>
+          </div>
         </div>
 
         {/* Tab Navigation Menu */}
@@ -673,6 +738,101 @@ function SessionContent() {
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+        )}
+
+        {/* Multi-Angle Facial Recognition Enrollment Modal */}
+        {showFaceEnrollModal && (
+          <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-2xl flex items-center justify-center p-4">
+            <div className="glass-panel p-6 sm:p-8 rounded-3xl max-w-lg w-full border border-cyan-500/40 shadow-glass animate-scaleUp">
+              <div className="flex items-center justify-between border-b border-white/10 pb-4 mb-4">
+                <div>
+                  <h3 className="text-base font-bold text-white flex items-center gap-2">
+                    <Camera className="w-5 h-5 text-cyan-400" /> Multi-Angle Facial Landmark Enrollment
+                  </h3>
+                  <p className="text-xs text-cyan-400 font-mono mt-0.5">{student.fullName} ({student.studentId})</p>
+                </div>
+                <button
+                  onClick={() => {
+                    setShowFaceEnrollModal(false);
+                    setIsCapturingFace(false);
+                  }}
+                  className="text-gray-400 hover:text-white"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="flex flex-col gap-4 text-xs">
+                {/* 3 Step Angle Indicators */}
+                <div className="grid grid-cols-3 gap-2">
+                  <div className={`p-2.5 rounded-xl border text-center transition-all ${
+                    faceAngleStep === 1 ? 'bg-cyan-500/20 border-cyan-400 text-white shadow-glow' : capturedFacePhotos[0] ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-zinc-950 border-white/10 text-gray-500'
+                  }`}>
+                    <p className="font-bold text-[11px]">Angle 1</p>
+                    <p className="text-[9px]">Front View</p>
+                  </div>
+                  <div className={`p-2.5 rounded-xl border text-center transition-all ${
+                    faceAngleStep === 2 ? 'bg-cyan-500/20 border-cyan-400 text-white shadow-glow' : capturedFacePhotos[1] ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-zinc-950 border-white/10 text-gray-500'
+                  }`}>
+                    <p className="font-bold text-[11px]">Angle 2</p>
+                    <p className="text-[9px]">Left Profile</p>
+                  </div>
+                  <div className={`p-2.5 rounded-xl border text-center transition-all ${
+                    faceAngleStep === 3 ? 'bg-cyan-500/20 border-cyan-400 text-white shadow-glow' : capturedFacePhotos[2] ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-zinc-950 border-white/10 text-gray-500'
+                  }`}>
+                    <p className="font-bold text-[11px]">Angle 3</p>
+                    <p className="text-[9px]">Right Profile</p>
+                  </div>
+                </div>
+
+                {/* Camera View / Photo Capture Display */}
+                <div className="p-4 rounded-2xl bg-black border border-dashed border-cyan-500/40 flex flex-col items-center justify-center gap-3 text-center">
+                  {capturedFacePhotos.length === 3 ? (
+                    <div className="flex flex-col items-center gap-3">
+                      <div className="flex gap-2">
+                        {capturedFacePhotos.map((photo, idx) => (
+                          <img key={idx} src={photo} alt={`Angle ${idx + 1}`} className="w-24 h-24 rounded-xl object-cover border-2 border-emerald-400" />
+                        ))}
+                      </div>
+                      <p className="text-xs text-emerald-400 font-bold flex items-center gap-1">
+                        <CheckCircle2 className="w-4 h-4" /> All 3 Facial Landmark Angles Enrolled & Updated!
+                      </p>
+                      <button
+                        onClick={() => {
+                          setShowFaceEnrollModal(false);
+                          setIsCapturingFace(false);
+                        }}
+                        className="glass-button-primary px-6 py-2 rounded-xl text-xs font-semibold mt-1"
+                      >
+                        Done / Save Profile
+                      </button>
+                    </div>
+                  ) : isCapturingFace ? (
+                    <div className="flex flex-col items-center gap-3 w-full">
+                      <video ref={faceVideoRef} autoPlay playsInline muted className="w-full h-56 rounded-2xl object-cover border border-cyan-400/50" />
+                      <button
+                        onClick={handleSnapFaceAnglePhoto}
+                        className="glass-button-primary px-6 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-glow"
+                      >
+                        <Camera className="w-4 h-4" /> Snap Angle {faceAngleStep}: {faceAngleStep === 1 ? 'Front Face' : faceAngleStep === 2 ? 'Left Profile' : 'Right Profile'}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center gap-2 py-4">
+                      <Camera className="w-10 h-10 text-cyan-400 animate-pulse" />
+                      <p className="text-xs text-gray-300 font-medium">Position your face in front of the camera.</p>
+                      <button
+                        onClick={() => setIsCapturingFace(true)}
+                        className="glass-button-primary px-6 py-2.5 rounded-xl text-xs font-bold shadow-glow mt-2"
+                      >
+                        Start Camera & Snap 3 Face Angles
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         )}

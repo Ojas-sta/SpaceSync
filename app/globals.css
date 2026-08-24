@@ -3,86 +3,112 @@
 @tailwind utilities;
 
 :root {
-  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --bg-deep-space: #000000;
-  --card-glass-bg: rgba(18, 18, 22, 0.75);
-  --card-glass-border: rgba(255, 255, 255, 0.12);
+  --background: #000000;
+  --foreground: #ffffff;
+  --card-bg: rgba(10, 10, 10, 0.85);
+  --card-border: rgba(255, 255, 255, 0.08);
+  --accent-glow: rgba(6, 182, 212, 0.15);
 }
 
 body {
-  background-color: #000000;
-  color: #F9FAFB;
-  font-family: var(--font-sans);
+  color: var(--foreground);
+  background: #000000;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
   overflow-x: hidden;
-  min-height: 100vh;
-  letter-spacing: -0.01em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
-/* OLED True Black Glassmorphism Utilities */
+/* Pitch Black Minimalist Apple Glass Cards */
 .glass-panel {
-  background: var(--card-glass-bg);
-  backdrop-filter: blur(24px) saturate(200%);
-  -webkit-backdrop-filter: blur(24px) saturate(200%);
-  border: 1px solid var(--card-glass-border);
+  background: rgba(8, 8, 10, 0.92);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .glass-card {
-  background: rgba(12, 12, 16, 0.7);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), border-color 200ms ease, box-shadow 200ms ease;
+  background: rgba(12, 12, 14, 0.85);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .glass-card:hover {
-  border-color: rgba(6, 182, 212, 0.45);
-  box-shadow: 0 12px 36px rgba(6, 182, 212, 0.15);
+  background: rgba(18, 18, 22, 0.95);
+  border-color: rgba(6, 182, 212, 0.35);
   transform: translateY(-2px);
+  box-shadow: 0 12px 30px -10px rgba(6, 182, 212, 0.2);
 }
 
+/* Minimalist Apple Buttons */
 .glass-button-primary {
-  background: linear-gradient(135deg, rgba(6, 182, 212, 0.9) 0%, rgba(139, 92, 246, 0.9) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  color: white;
-  font-weight: 600;
-  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), filter 150ms ease;
+  background: #ffffff;
+  color: #000000;
+  border: 1px solid #ffffff;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.glass-button-primary:active {
-  transform: scale(0.96);
+.glass-button-primary:hover {
+  background: #e2e8f0;
+  transform: scale(1.02);
+  box-shadow: 0 0 25px rgba(255, 255, 255, 0.25);
 }
 
 .glass-button-secondary {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #E5E7EB;
-  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease;
+  background: rgba(255, 255, 255, 0.05);
+  color: #f1f5f9;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.glass-button-secondary:active {
-  transform: scale(0.96);
+.glass-button-secondary:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.25);
+  transform: scale(1.01);
 }
 
-/* Animations adhering to Apple Design Scheme */
-@keyframes fadeIn {
-  from { opacity: 0; transform: scale(0.98); }
-  to { opacity: 1; transform: scale(1); }
-}
-
+/* Apple Fluid Animations */
 @keyframes scaleUp {
-  from { opacity: 0; transform: scale(0.95) translateY(8px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
-.animate-fadeIn {
-  animation: fadeIn 250ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+@keyframes fadeIn {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .animate-scaleUp {
-  animation: scaleUp 300ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: scaleUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Scrollbar Customization */
+.animate-fadeIn {
+  animation: fadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.shadow-glow {
+  box-shadow: 0 0 30px rgba(6, 182, 212, 0.18);
+}
+
+.shadow-glass {
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.9);
+}
+
+/* Scrollbar Minimalist styling */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -98,30 +124,5 @@ body {
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(6, 182, 212, 0.5);
-}
-
-/* ISO/IEC 7810 ID-1 Standard PVC Card Print Styles */
-@media print {
-  body * {
-    visibility: hidden;
-  }
-  #printable-id-card, #printable-id-card * {
-    visibility: visible;
-  }
-  #printable-id-card {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 85.6mm !important;
-    height: 53.98mm !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    box-shadow: none !important;
-    border: none !important;
-  }
-  @page {
-    size: 85.6mm 53.98mm landscape;
-    margin: 0;
-  }
+  background: rgba(255, 255, 255, 0.3);
 }

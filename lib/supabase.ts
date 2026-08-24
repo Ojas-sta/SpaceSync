@@ -63,6 +63,18 @@ class MockSpaceSyncStore {
     return student;
   }
 
+  // Multi-Photo Facial Recognition Enrollment & Profile Picture Update
+  updateStudentFacialData(studentId: string, primaryAvatarUrl: string, facePhotos: string[]): StudentRecord | null {
+    const student = this.students.find(s => s.id === studentId || s.studentId === studentId);
+    if (!student) return null;
+
+    student.avatarUrl = primaryAvatarUrl;
+    student.facePhotos = facePhotos;
+    student.faceRegisteredAt = new Date().toISOString();
+
+    return student;
+  }
+
   addInventoryItem(item: Omit<InventoryItem, 'id'>): InventoryItem {
     const newItem: InventoryItem = {
       ...item,

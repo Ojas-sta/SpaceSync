@@ -30,6 +30,12 @@ export default function RegisterBarcodePage() {
   const [authCode, setAuthCode] = useState('123456');
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
+  // Multi-Angle Facial Recognition State
+  const [isCapturingFace, setIsCapturingFace] = useState(false);
+  const [faceAngleStep, setFaceAngleStep] = useState<1 | 2 | 3>(1);
+  const [capturedFacePhotos, setCapturedFacePhotos] = useState<string[]>([]);
+  const faceVideoRef = useRef<HTMLVideoElement | null>(null);
+
   const barcodeRef = useRef<SVGSVGElement | null>(null);
 
   useEffect(() => {
@@ -39,6 +45,48 @@ export default function RegisterBarcodePage() {
       handleSelectStudent(list[0]);
     }
   }, []);
+
+  // Facial camera stream
+  useEffect(() => {
+    let stream: MediaStream | null = null;
+    if (isCapturingFace) {
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } })
+        .then((s) => {
+          stream = s;
+          if (faceVideoRef.current) faceVideoRef.current.srcObject = s;
+        })
+        .catch((err) => console.warn('Facial camera error:', err));
+    }
+    return () => {
+      if (stream) stream.getTracks().forEach(t => t.stop());
+    };
+  }, [isCapturingFace]);
+
+  const handleSnapFaceAnglePhoto = () => {
+    if (faceVideoRef.current && selectedStudent) {
+      const video = faceVideoRef.current;
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 480;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+
+        const updatedPhotos = [...capturedFacePhotos, dataUrl];
+        setCapturedFacePhotos(updatedPhotos);
+
+        if (faceAngleStep < 3) {
+          setFaceAngleStep((prev) => (prev + 1) as 1 | 2 | 3);
+        } else {
+          // Finished 3 angles!
+          mockStore.updateStudentFacialData(selectedStudent.id, updatedPhotos[0], updatedPhotos);
+          setIsCapturingFace(false);
+          setSuccessMessage(`Updated 3-Angle Facial Recognition Profile Photos for ${selectedStudent.fullName}!`);
+        }
+      }
+    }
+  };
 
   const handleSelectStudent = (student: StudentRecord) => {
     setSelectedStudent(student);
@@ -141,16 +189,53 @@ export default function RegisterBarcodePage() {
             </div>
           </div>
 
-          {/* Middle Column: Registration Form (4 cols) */}
+          {/* Middle Column: Registration Form & Facial Photo Update (4 cols) */}
           <div className="lg:col-span-4 flex flex-col gap-4">
             {selectedStudent && (
               <div className="glass-panel p-6 rounded-3xl border border-white/10 flex flex-col gap-4">
-                <div className="flex items-center gap-3 border-b border-white/10 pb-3">
-                  <img src={selectedStudent.avatarUrl} alt={selectedStudent.fullName} className="w-12 h-12 rounded-full object-cover border-2 border-cyan-400" />
-                  <div>
-                    <h3 className="text-base font-bold text-white">{selectedStudent.fullName}</h3>
-                    <p className="text-xs font-mono text-cyan-400">{selectedStudent.studentId} • {selectedStudent.className}</p>
+                <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                  <div className="flex items-center gap-3">
+                    <img src={selectedStudent.avatarUrl} alt={selectedStudent.fullName} className="w-12 h-12 rounded-full object-cover border-2 border-cyan-400" />
+                    <div>
+                      <h3 className="text-base font-bold text-white">{selectedStudent.fullName}</h3>
+                      <p className="text-xs font-mono text-cyan-400">{selectedStudent.studentId} • {selectedStudent.className}</p>
+                    </div>
                   </div>
+                </div>
+
+                {/* Camera Facial Recognition Photo Capture Section */}
+                <div className="p-4 rounded-2xl bg-zinc-950 border border-cyan-500/30 flex flex-col gap-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-cyan-400" /> Facial Landmark Profile Photos
+                    </span>
+                    <span className="text-[10px] text-cyan-400 font-mono">
+                      {selectedStudent.facePhotos?.length || 1} Angles Registered
+                    </span>
+                  </div>
+
+                  {!isCapturingFace ? (
+                    <button
+                      onClick={() => {
+                        setIsCapturingFace(true);
+                        setFaceAngleStep(1);
+                        setCapturedFacePhotos([]);
+                      }}
+                      className="glass-button-primary py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-glow"
+                    >
+                      <Sparkles className="w-4 h-4" /> Snap 3-Angle Facial Recognition Photos
+                    </button>
+                  ) : (
+                    <div className="flex flex-col items-center gap-3">
+                      <video ref={faceVideoRef} autoPlay playsInline muted className="w-full h-44 rounded-xl object-cover border border-cyan-400" />
+                      <button
+                        onClick={handleSnapFaceAnglePhoto}
+                        className="glass-button-primary w-full py-2 rounded-xl text-xs font-bold shadow-glow"
+                      >
+                        Snap Angle {faceAngleStep}: {faceAngleStep === 1 ? 'Front Face' : faceAngleStep === 2 ? 'Left Profile' : 'Right Profile'}
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <form onSubmit={handleSaveBarcodes} className="flex flex-col gap-4 text-xs">

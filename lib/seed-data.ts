@@ -23,6 +23,8 @@ export interface StudentRecord {
   spaceSyncBarcode: string; // Printable SpaceSync Barcode / QR
   qrCodeData: string;
   authCode: string; // 6-digit auth PIN (default: 123456)
+  facePhotos?: string[]; // Array of multi-angle facial recognition photos
+  faceRegisteredAt?: string;
 }
 
 export interface CheckoutLogRecord {
@@ -126,6 +128,9 @@ export const INITIAL_STUDENTS_SEED: StudentRecord[] = [
     spaceSyncBarcode: 'SPSK-IXA-1109',
     qrCodeData: 'I-16/1109-ADYANSH',
     authCode: '123456',
+    facePhotos: [
+      'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=200&q=80',
+    ],
   },
   {
     id: 'stu-ixa-002',
@@ -137,6 +142,9 @@ export const INITIAL_STUDENTS_SEED: StudentRecord[] = [
     spaceSyncBarcode: 'SPSK-IXA-1110',
     qrCodeData: 'I-16/1110-AKSHAJ-M',
     authCode: '123456',
+    facePhotos: [
+      'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80',
+    ],
   },
   {
     id: 'stu-ixa-003',
@@ -148,6 +156,9 @@ export const INITIAL_STUDENTS_SEED: StudentRecord[] = [
     spaceSyncBarcode: 'SPSK-IXA-1111',
     qrCodeData: 'I-16/1111-AKSHAJ-MAH',
     authCode: '123456',
+    facePhotos: [
+      'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80',
+    ],
   },
   {
     id: 'stu-ixa-004',
@@ -159,6 +170,9 @@ export const INITIAL_STUDENTS_SEED: StudentRecord[] = [
     spaceSyncBarcode: 'SPSK-IXA-1112',
     qrCodeData: 'I-16/1112-APOORV',
     authCode: '123456',
+    facePhotos: [
+      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
+    ],
   },
   {
     id: 'stu-ixa-005',
@@ -170,6 +184,9 @@ export const INITIAL_STUDENTS_SEED: StudentRecord[] = [
     spaceSyncBarcode: 'SPSK-IXA-1113',
     qrCodeData: 'I-16/1113-KAUSTAV',
     authCode: '123456',
+    facePhotos: [
+      'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=200&q=80',
+    ],
   },
   {
     id: 'stu-ixa-006',
@@ -181,6 +198,9 @@ export const INITIAL_STUDENTS_SEED: StudentRecord[] = [
     spaceSyncBarcode: 'SPSK-IXA-1114',
     qrCodeData: 'I-16/1114-OJAS',
     authCode: '123456',
+    facePhotos: [
+      'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=200&q=80',
+    ],
   },
 ];
 
