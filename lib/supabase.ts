@@ -6,6 +6,12 @@ const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholde
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
+export interface BatchCheckoutItemRequest {
+  inventoryId: string;
+  qty: number;
+  photoBase64?: string;
+}
+
 class MockSpaceSyncStore {
   private inventory: InventoryItem[] = INITIAL_INVENTORY_SEED.map(i => ({ ...i }));
   private students: StudentRecord[] = INITIAL_STUDENTS_SEED.map(s => ({ ...s }));
@@ -99,11 +105,22 @@ class MockSpaceSyncStore {
     return log;
   }
 
+  // Multi-Component Batch Checkout in 1 Session
+  processBatchCheckoutWithPhotos(studentId: string, requests: BatchCheckoutItemRequest[]): CheckoutLogRecord[] {
+    const results: CheckoutLogRecord[] = [];
+    for (const req of requests) {
+      for (let i = 0; i < req.qty; i++) {
+        const log = this.processCheckoutWithPhoto(studentId, req.inventoryId, req.photoBase64);
+        if (log) results.push(log);
+      }
+    }
+    return results;
+  }
+
   processCheckout(studentId: string, inventoryId: string, snapshotUrl?: string): CheckoutLogRecord | null {
     return this.processCheckoutWithPhoto(studentId, inventoryId, snapshotUrl);
   }
 
-  // Process Return with Mandatory Return Photo Capture
   processReturn(checkoutId: string, returnPhotoBase64?: string): CheckoutLogRecord | null {
     const log = this.checkouts.find(c => c.id === checkoutId);
     if (!log || log.actionType === 'RETURN') return null;

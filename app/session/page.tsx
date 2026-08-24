@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Navbar from '@/components/Navbar';
-import { mockStore } from '@/lib/supabase';
+import { mockStore, BatchCheckoutItemRequest } from '@/lib/supabase';
 import { StudentRecord, InventoryItem, CheckoutLogRecord } from '@/lib/seed-data';
 import { 
   UserCheck, 
@@ -19,9 +19,17 @@ import {
   Zap, 
   FileText, 
   ArrowRight,
-  ChevronRight,
-  PackageSearch
+  Plus,
+  Minus,
+  Trash2,
+  ShoppingBag,
+  PackageCheck
 } from 'lucide-react';
+
+interface BasketItem {
+  item: InventoryItem;
+  qty: number;
+}
 
 function SessionContent() {
   const searchParams = useSearchParams();
@@ -35,11 +43,11 @@ function SessionContent() {
   const [inventoryList, setInventoryList] = useState<InventoryItem[]>([]);
   const [checkoutLogs, setCheckoutLogs] = useState<CheckoutLogRecord[]>([]);
 
-  // Borrow Flow
-  const [selectedBorrowItem, setSelectedBorrowItem] = useState<InventoryItem | null>(null);
-  const [borrowPhotoBase64, setBorrowPhotoBase64] = useState<string | null>(null);
-  const [isCapturingBorrowPhoto, setIsCapturingBorrowPhoto] = useState(false);
-  const [borrowSuccess, setBorrowSuccess] = useState(false);
+  // Multi-Component Borrow Basket State
+  const [borrowBasket, setBorrowBasket] = useState<BasketItem[]>([]);
+  const [batchPhotoBase64, setBatchPhotoBase64] = useState<string | null>(null);
+  const [isCapturingBatchPhoto, setIsCapturingBatchPhoto] = useState(false);
+  const [borrowSuccessCount, setBorrowSuccessCount] = useState<number | null>(null);
 
   // Return Flow
   const [selectedReturnCheckout, setSelectedReturnCheckout] = useState<CheckoutLogRecord | null>(null);
@@ -63,10 +71,10 @@ function SessionContent() {
     setCheckoutLogs([...mockStore.getCheckouts()]);
   };
 
-  // Camera stream for Borrow photo
+  // Camera stream for Borrow batch photo
   useEffect(() => {
     let stream: MediaStream | null = null;
-    if (isCapturingBorrowPhoto) {
+    if (isCapturingBatchPhoto) {
       navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
         .then((s) => {
           stream = s;
@@ -77,7 +85,7 @@ function SessionContent() {
     return () => {
       if (stream) stream.getTracks().forEach(t => t.stop());
     };
-  }, [isCapturingBorrowPhoto]);
+  }, [isCapturingBatchPhoto]);
 
   // Camera stream for Return photo
   useEffect(() => {
@@ -95,7 +103,7 @@ function SessionContent() {
     };
   }, [isCapturingReturnPhoto]);
 
-  const handleSnapBorrowPhoto = () => {
+  const handleSnapBatchPhoto = () => {
     if (borrowVideoRef.current) {
       const video = borrowVideoRef.current;
       const canvas = document.createElement('canvas');
@@ -105,8 +113,8 @@ function SessionContent() {
       if (ctx) {
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-        setBorrowPhotoBase64(dataUrl);
-        setIsCapturingBorrowPhoto(false);
+        setBatchPhotoBase64(dataUrl);
+        setIsCapturingBatchPhoto(false);
       }
     }
   };
@@ -127,16 +135,52 @@ function SessionContent() {
     }
   };
 
-  const handleExecuteBorrow = () => {
-    if (!student || !selectedBorrowItem) return;
+  // Add Item to Multi-Component Basket
+  const handleAddToBasket = (item: InventoryItem) => {
+    setBorrowBasket((prev) => {
+      const existing = prev.find(b => b.item.id === item.id);
+      if (existing) {
+        if (existing.qty >= item.availableQty) return prev;
+        return prev.map(b => b.item.id === item.id ? { ...b, qty: b.qty + 1 } : b);
+      }
+      return [...prev, { item, qty: 1 }];
+    });
+  };
 
-    mockStore.processCheckoutWithPhoto(
-      student.id,
-      selectedBorrowItem.id,
-      borrowPhotoBase64 || selectedBorrowItem.imageUrl
-    );
+  const handleUpdateBasketQty = (itemId: string, delta: number) => {
+    setBorrowBasket((prev) => {
+      return prev
+        .map(b => {
+          if (b.item.id === itemId) {
+            const newQty = b.qty + delta;
+            if (newQty <= 0) return null;
+            if (newQty > b.item.availableQty) return b;
+            return { ...b, qty: newQty };
+          }
+          return b;
+        })
+        .filter(Boolean) as BasketItem[];
+    });
+  };
+
+  const handleRemoveFromBasket = (itemId: string) => {
+    setBorrowBasket(prev => prev.filter(b => b.item.id !== itemId));
+  };
+
+  // Process Multi-Component Batch Issuance with Captured Batch Photo
+  const handleExecuteBatchBorrow = () => {
+    if (!student || borrowBasket.length === 0) return;
+
+    const requests: BatchCheckoutItemRequest[] = borrowBasket.map(b => ({
+      inventoryId: b.item.id,
+      qty: b.qty,
+      photoBase64: batchPhotoBase64 || b.item.imageUrl,
+    }));
+
+    const results = mockStore.processBatchCheckoutWithPhotos(student.id, requests);
     refreshSession();
-    setBorrowSuccess(true);
+    setBorrowSuccessCount(results.length);
+    setBorrowBasket([]);
   };
 
   const handleExecuteReturn = () => {
@@ -154,6 +198,7 @@ function SessionContent() {
 
   const myActiveLoans = checkoutLogs.filter(c => c.studentId === student.id && c.actionType === 'CHECKOUT');
   const myAllLogs = checkoutLogs.filter(c => c.studentId === student.id);
+  const totalBasketQty = borrowBasket.reduce((sum, b) => sum + b.qty, 0);
 
   return (
     <div className="min-h-screen bg-black text-gray-100 flex flex-col">
@@ -199,7 +244,7 @@ function SessionContent() {
         {/* Tab Navigation Menu */}
         <div className="flex items-center gap-2 border-b border-white/10 pb-2 overflow-x-auto">
           {[
-            { id: 'BORROW', label: '1. Borrow Hardware (Photo)', icon: Camera },
+            { id: 'BORROW', label: `1. Multi-Component Borrow (${totalBasketQty})`, icon: ShoppingBag },
             { id: 'RETURN', label: `2. Return Hardware (${myActiveLoans.length})`, icon: RefreshCw },
             { id: 'LOANS', label: `3. My Loan History (${myAllLogs.length})`, icon: Clock },
             { id: 'SPECS', label: '4. AI Component Specs', icon: Cpu },
@@ -211,10 +256,8 @@ function SessionContent() {
                 key={tab.id}
                 onClick={() => {
                   setActiveTab(tab.id as any);
-                  setBorrowSuccess(false);
+                  setBorrowSuccessCount(null);
                   setReturnSuccess(false);
-                  setSelectedBorrowItem(null);
-                  setSelectedReturnCheckout(null);
                 }}
                 className={`px-4 py-2.5 rounded-2xl text-xs font-bold flex items-center gap-2 transition-all whitespace-nowrap ${
                   isActive
@@ -228,151 +271,215 @@ function SessionContent() {
           })}
         </div>
 
-        {/* Tab 1: Borrow Hardware with Mandatory Photo Capture */}
+        {/* Tab 1: Multi-Component Borrow Basket Workflow */}
         {activeTab === 'BORROW' && (
           <div className="glass-panel p-6 sm:p-8 rounded-3xl border border-white/10 flex flex-col gap-6 animate-fadeIn">
             <div className="flex items-center justify-between border-b border-white/10 pb-4">
               <div>
                 <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                  <Camera className="w-5 h-5 text-cyan-400" /> Borrow STEM Hardware Component
+                  <ShoppingBag className="w-5 h-5 text-cyan-400" /> Multi-Component Issuance Session
                 </h2>
                 <p className="text-xs text-gray-400 mt-0.5">
-                  Select component and take mandatory live snapshot photo before checkout.
+                  Select multiple hardware components into your session basket and snap a verified batch photo.
                 </p>
               </div>
               <span className="text-xs font-mono text-cyan-400 bg-zinc-900 px-3 py-1 rounded-full border border-white/10">
-                Borrower: {student.fullName}
+                Basket Items: {totalBasketQty} Total Units
               </span>
             </div>
 
-            {borrowSuccess ? (
+            {borrowSuccessCount !== null ? (
               <div className="p-6 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-center flex flex-col items-center gap-3 animate-scaleUp">
-                <CheckCircle2 className="w-10 h-10 text-emerald-400" />
-                <h3 className="text-lg font-bold text-white">Component Successfully Issued!</h3>
+                <CheckCircle2 className="w-12 h-12 text-emerald-400" />
+                <h3 className="text-xl font-bold text-white">Batch Checkout Successful!</h3>
                 <p className="text-xs text-gray-300">
-                  <span className="text-cyan-400 font-semibold">{selectedBorrowItem?.name}</span> checked out to {student.fullName} with verified component photo.
+                  <span className="text-cyan-400 font-semibold">{borrowSuccessCount} Hardware Units</span> issued to {student.fullName} ({student.studentId}) with verified photo logging.
                 </p>
-                {borrowPhotoBase64 && (
-                  <img src={borrowPhotoBase64} alt="Captured component" className="w-40 h-28 rounded-xl object-cover border border-emerald-400 my-2" />
+                {batchPhotoBase64 && (
+                  <img src={batchPhotoBase64} alt="Captured component batch" className="w-44 h-32 rounded-xl object-cover border border-emerald-400 my-2" />
                 )}
                 <button
                   onClick={() => {
-                    setBorrowSuccess(false);
-                    setSelectedBorrowItem(null);
-                    setBorrowPhotoBase64(null);
+                    setBorrowSuccessCount(null);
+                    setBatchPhotoBase64(null);
                   }}
                   className="glass-button-primary px-6 py-2.5 rounded-xl text-xs font-semibold"
                 >
-                  Borrow Another Component
+                  Borrow More Components
                 </button>
               </div>
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-                {/* Inventory List (6 cols) */}
-                <div className="lg:col-span-6 flex flex-col gap-3">
-                  <label className="text-xs font-semibold text-gray-300">Select Available Component:</label>
-                  <div className="flex flex-col gap-2 max-h-96 overflow-y-auto pr-1">
-                    {inventoryList.map((item) => (
-                      <button
-                        key={item.id}
-                        onClick={() => {
-                          setSelectedBorrowItem(item);
-                          setBorrowPhotoBase64(null);
-                          setIsCapturingBorrowPhoto(false);
-                        }}
-                        disabled={item.availableQty <= 0}
-                        className={`p-3.5 rounded-2xl border text-left flex items-center justify-between transition-all ${
-                          selectedBorrowItem?.id === item.id
-                            ? 'bg-cyan-500/20 border-cyan-400 text-white shadow-glow'
-                            : item.availableQty <= 0
-                            ? 'bg-zinc-950/40 border-white/5 opacity-50 cursor-not-allowed'
-                            : 'bg-zinc-950 border-white/10 hover:border-white/20 text-gray-200'
-                        }`}
-                      >
-                        <div className="flex items-center gap-3">
-                          <img src={item.imageUrl} alt={item.name} className="w-12 h-12 rounded-xl object-cover border border-white/10" />
-                          <div>
-                            <p className="font-bold text-white text-xs">{item.name}</p>
-                            <p className="text-[10px] text-cyan-400 font-mono">{item.sku} • {item.operatingVoltage}</p>
+                
+                {/* Available Hardware Catalog (7 cols) */}
+                <div className="lg:col-span-7 flex flex-col gap-3">
+                  <label className="text-xs font-semibold text-gray-300 uppercase tracking-wider">
+                    Select Components to Add to Session Basket:
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[420px] overflow-y-auto pr-1">
+                    {inventoryList.map((item) => {
+                      const inBasket = borrowBasket.find(b => b.item.id === item.id);
+                      const isOut = item.availableQty <= 0;
+
+                      return (
+                        <div
+                          key={item.id}
+                          className={`p-3.5 rounded-2xl border flex flex-col justify-between gap-3 transition-all ${
+                            inBasket
+                              ? 'bg-cyan-500/15 border-cyan-400 text-white'
+                              : isOut
+                              ? 'bg-zinc-950/40 border-white/5 opacity-50'
+                              : 'bg-zinc-950 border-white/10 hover:border-white/20'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3">
+                            <img src={item.imageUrl} alt={item.name} className="w-11 h-11 rounded-xl object-cover border border-white/10" />
+                            <div>
+                              <p className="font-bold text-white text-xs">{item.name}</p>
+                              <p className="text-[10px] text-cyan-400 font-mono">{item.sku} • {item.operatingVoltage}</p>
+                              <p className="text-[10px] text-gray-400">{item.availableQty} available</p>
+                            </div>
                           </div>
+
+                          <button
+                            onClick={() => handleAddToBasket(item)}
+                            disabled={isOut}
+                            className={`w-full py-1.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+                              inBasket
+                                ? 'bg-cyan-500 text-black shadow-glow'
+                                : isOut
+                                ? 'bg-zinc-900 text-gray-600 cursor-not-allowed'
+                                : 'glass-button-secondary text-gray-200 hover:text-white'
+                            }`}
+                          >
+                            <Plus className="w-3.5 h-3.5" /> {inBasket ? `Add More (${inBasket.qty} in basket)` : 'Add to Session Basket'}
+                          </button>
                         </div>
-                        <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${
-                          item.availableQty > 0 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'
-                        }`}>
-                          {item.availableQty} available
-                        </span>
-                      </button>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
 
-                {/* Photo Capture Section (6 cols) */}
-                <div className="lg:col-span-6 flex flex-col gap-4">
-                  {selectedBorrowItem ? (
-                    <div className="p-5 rounded-2xl bg-zinc-950 border border-cyan-500/40 flex flex-col gap-4">
-                      <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                        <div>
-                          <h4 className="font-bold text-white text-sm">{selectedBorrowItem.name}</h4>
-                          <p className="text-xs text-cyan-400 font-mono">{selectedBorrowItem.operatingVoltage} • Bin: {selectedBorrowItem.locationBin}</p>
-                        </div>
-                      </div>
+                {/* Session Basket & Mandatory Batch Photo Drawer (5 cols) */}
+                <div className="lg:col-span-5 flex flex-col gap-4">
+                  <div className="p-5 rounded-2xl bg-zinc-950 border border-cyan-500/40 flex flex-col gap-4">
+                    <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                      <h4 className="font-bold text-white text-sm flex items-center gap-2">
+                        <ShoppingBag className="w-4 h-4 text-cyan-400" /> Session Issuance Basket ({totalBasketQty})
+                      </h4>
+                      {borrowBasket.length > 0 && (
+                        <button
+                          onClick={() => setBorrowBasket([])}
+                          className="text-[10px] text-red-400 hover:underline"
+                        >
+                          Clear Basket
+                        </button>
+                      )}
+                    </div>
 
+                    {borrowBasket.length === 0 ? (
+                      <div className="p-6 rounded-xl bg-black border border-dashed border-white/10 text-center text-xs text-gray-400">
+                        Basket is empty. Tap component cards on the left to add items to your session.
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-2 max-h-48 overflow-y-auto pr-1">
+                        {borrowBasket.map((b) => (
+                          <div key={b.item.id} className="p-2.5 rounded-xl bg-zinc-900 border border-white/10 flex items-center justify-between text-xs">
+                            <div className="flex items-center gap-2">
+                              <img src={b.item.imageUrl} alt={b.item.name} className="w-8 h-8 rounded-lg object-cover" />
+                              <div>
+                                <p className="font-bold text-white text-xs">{b.item.name}</p>
+                                <p className="text-[10px] text-cyan-400 font-mono">{b.item.sku}</p>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <div className="flex items-center bg-black rounded-lg border border-white/10 px-1">
+                                <button
+                                  onClick={() => handleUpdateBasketQty(b.item.id, -1)}
+                                  className="p-1 text-gray-400 hover:text-white"
+                                >
+                                  <Minus className="w-3 h-3" />
+                                </button>
+                                <span className="px-2 font-mono font-bold text-white text-xs">{b.qty}</span>
+                                <button
+                                  onClick={() => handleUpdateBasketQty(b.item.id, +1)}
+                                  className="p-1 text-gray-400 hover:text-white"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                </button>
+                              </div>
+
+                              <button
+                                onClick={() => handleRemoveFromBasket(b.item.id)}
+                                className="p-1 text-red-400 hover:text-red-300"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Mandatory Batch Photo Capture */}
+                    {borrowBasket.length > 0 && (
                       <div className="p-4 rounded-xl bg-black border border-dashed border-cyan-500/40 flex flex-col items-center justify-center gap-3 text-center">
                         <p className="font-bold text-white text-xs flex items-center gap-1.5">
-                          <Camera className="w-4 h-4 text-cyan-400" /> Mandatory Component Photo Capture
+                          <Camera className="w-4 h-4 text-cyan-400" /> Mandatory Photo Verification for Basket ({totalBasketQty} Units)
                         </p>
 
-                        {!borrowPhotoBase64 ? (
-                          isCapturingBorrowPhoto ? (
+                        {!batchPhotoBase64 ? (
+                          isCapturingBatchPhoto ? (
                             <div className="flex flex-col items-center gap-3 w-full">
-                              <video ref={borrowVideoRef} autoPlay playsInline muted className="w-full h-48 rounded-xl object-cover border border-white/20" />
+                              <video ref={borrowVideoRef} autoPlay playsInline muted className="w-full h-44 rounded-xl object-cover border border-white/20" />
                               <button
-                                onClick={handleSnapBorrowPhoto}
-                                className="glass-button-primary px-5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2"
+                                onClick={handleSnapBatchPhoto}
+                                className="glass-button-primary px-4 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-2"
                               >
-                                <Camera className="w-4 h-4" /> Snap Component Photo
+                                <Camera className="w-4 h-4" /> Snap Batch Photo
                               </button>
                             </div>
                           ) : (
                             <button
-                              onClick={() => setIsCapturingBorrowPhoto(true)}
-                              className="glass-button-primary px-5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-glow"
+                              onClick={() => setIsCapturingBatchPhoto(true)}
+                              className="glass-button-primary px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-glow"
                             >
-                              <Camera className="w-4 h-4" /> Open Camera & Snap Photo
+                              <Camera className="w-4 h-4" /> Snap Photo of Selected Hardware Items
                             </button>
                           )
                         ) : (
-                          <div className="flex flex-col items-center gap-3">
-                            <img src={borrowPhotoBase64} alt="Captured component" className="w-48 h-36 rounded-xl object-cover border border-emerald-400" />
+                          <div className="flex flex-col items-center gap-2">
+                            <img src={batchPhotoBase64} alt="Captured batch" className="w-40 h-28 rounded-xl object-cover border border-emerald-400" />
                             <button
-                              onClick={() => setBorrowPhotoBase64(null)}
-                              className="text-xs text-gray-400 hover:text-white underline"
+                              onClick={() => setBatchPhotoBase64(null)}
+                              className="text-[10px] text-gray-400 hover:text-white underline"
                             >
                               Retake Photo
                             </button>
                           </div>
                         )}
                       </div>
+                    )}
 
-                      <button
-                        onClick={handleExecuteBorrow}
-                        disabled={!borrowPhotoBase64}
-                        className={`w-full py-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all ${
-                          borrowPhotoBase64
-                            ? 'glass-button-primary shadow-glow'
-                            : 'bg-zinc-900 border border-white/10 text-gray-500 cursor-not-allowed'
-                        }`}
-                      >
-                        {borrowPhotoBase64 ? 'Confirm & Log Component Issuance' : 'Take Component Photo to Enable Checkout'}
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="p-8 rounded-2xl bg-zinc-950/60 border border-white/10 text-center flex flex-col items-center justify-center min-h-[220px]">
-                      <PackageSearch className="w-10 h-10 text-gray-600 mb-2" />
-                      <p className="text-sm font-semibold text-gray-400">Select a component on the left to begin borrowing</p>
-                    </div>
-                  )}
+                    <button
+                      onClick={handleExecuteBatchBorrow}
+                      disabled={borrowBasket.length === 0 || !batchPhotoBase64}
+                      className={`w-full py-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all ${
+                        borrowBasket.length > 0 && batchPhotoBase64
+                          ? 'glass-button-primary shadow-glow'
+                          : 'bg-zinc-900 border border-white/10 text-gray-500 cursor-not-allowed'
+                      }`}
+                    >
+                      {borrowBasket.length === 0
+                        ? 'Add Items to Basket First'
+                        : !batchPhotoBase64
+                        ? 'Take Hardware Photo to Enable Checkout'
+                        : `Confirm & Issue All ${totalBasketQty} Components`}
+                    </button>
+                  </div>
                 </div>
+
               </div>
             )}
           </div>
