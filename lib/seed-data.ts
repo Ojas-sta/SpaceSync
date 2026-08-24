@@ -15,11 +15,14 @@ export interface InventoryItem {
 
 export interface StudentRecord {
   id: string;
-  studentId: string;
+  studentId: string; // Admission Number e.g. I-16/1109
   fullName: string;
-  className: string;
+  className: string; // Class IX A
   avatarUrl: string;
+  schoolBarcode: string; // Given by school
+  spaceSyncBarcode: string; // Printable SpaceSync Barcode / QR
   qrCodeData: string;
+  authCode: string; // 6-digit auth PIN (default: 123456)
 }
 
 export interface CheckoutLogRecord {
@@ -32,7 +35,8 @@ export interface CheckoutLogRecord {
   timestamp: string;
   dueDate: string;
   conditionStatus: string;
-  snapshotUrl?: string;
+  snapshotUrl?: string; // Captured photo of component being issued
+  componentPhoto?: string; // High-res component snapshot
 }
 
 export const INITIAL_INVENTORY_SEED: InventoryItem[] = [
@@ -110,60 +114,96 @@ export const INITIAL_INVENTORY_SEED: InventoryItem[] = [
 
 export const INITIAL_STUDENTS_SEED: StudentRecord[] = [
   {
-    id: 'stu-8a-001',
-    studentId: 'STU-8A-001',
-    fullName: 'Alex Chen',
-    className: 'Class 8A',
-    avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
-    qrCodeData: 'STU-8A-001-ALEX',
+    id: 'stu-ixa-001',
+    studentId: 'I-16/1109',
+    fullName: 'ADYANSH SHARMA',
+    className: 'Class IX A',
+    avatarUrl: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=200&q=80',
+    schoolBarcode: 'SCH-IXA-1109',
+    spaceSyncBarcode: 'SPSK-IXA-1109',
+    qrCodeData: 'I-16/1109-ADYANSH',
+    authCode: '123456',
   },
   {
-    id: 'stu-8a-002',
-    studentId: 'STU-8A-002',
-    fullName: 'Maya Lin',
-    className: 'Class 8A',
-    avatarUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=200&q=80',
-    qrCodeData: 'STU-8A-002-MAYA',
-  },
-  {
-    id: 'stu-8a-003',
-    studentId: 'STU-8A-003',
-    fullName: 'Liam Patel',
-    className: 'Class 8A',
+    id: 'stu-ixa-002',
+    studentId: 'I-16/1110',
+    fullName: 'AKSHAJ MADIYAL',
+    className: 'Class IX A',
     avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80',
-    qrCodeData: 'STU-8A-003-LIAM',
+    schoolBarcode: 'SCH-IXA-1110',
+    spaceSyncBarcode: 'SPSK-IXA-1110',
+    qrCodeData: 'I-16/1110-AKSHAJ-M',
+    authCode: '123456',
   },
   {
-    id: 'stu-8a-004',
-    studentId: 'STU-8A-004',
-    fullName: 'Sophia Rodriguez',
-    className: 'Class 8A',
-    avatarUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=200&q=80',
-    qrCodeData: 'STU-8A-004-SOPHIA',
+    id: 'stu-ixa-003',
+    studentId: 'I-16/1111',
+    fullName: 'AKSHAJ MAHESHWARI',
+    className: 'Class IX A',
+    avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80',
+    schoolBarcode: 'SCH-IXA-1111',
+    spaceSyncBarcode: 'SPSK-IXA-1111',
+    qrCodeData: 'I-16/1111-AKSHAJ-MAH',
+    authCode: '123456',
+  },
+  {
+    id: 'stu-ixa-004',
+    studentId: 'I-16/1112',
+    fullName: 'APOORV MADHONIA',
+    className: 'Class IX A',
+    avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
+    schoolBarcode: 'SCH-IXA-1112',
+    spaceSyncBarcode: 'SPSK-IXA-1112',
+    qrCodeData: 'I-16/1112-APOORV',
+    authCode: '123456',
+  },
+  {
+    id: 'stu-ixa-005',
+    studentId: 'I-16/1113',
+    fullName: 'KAUSTAV CHOUDHARY',
+    className: 'Class IX A',
+    avatarUrl: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=200&q=80',
+    schoolBarcode: 'SCH-IXA-1113',
+    spaceSyncBarcode: 'SPSK-IXA-1113',
+    qrCodeData: 'I-16/1113-KAUSTAV',
+    authCode: '123456',
+  },
+  {
+    id: 'stu-ixa-006',
+    studentId: 'I-16/1114',
+    fullName: 'OJAS SINGH',
+    className: 'Class IX A',
+    avatarUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=200&q=80',
+    schoolBarcode: 'SCH-IXA-1114',
+    spaceSyncBarcode: 'SPSK-IXA-1114',
+    qrCodeData: 'I-16/1114-OJAS',
+    authCode: '123456',
   },
 ];
 
 export const INITIAL_CHECKOUTS_SEED: CheckoutLogRecord[] = [
   {
     id: 'chk-101',
-    studentId: 'stu-8a-001',
-    studentName: 'Alex Chen',
+    studentId: 'stu-ixa-006',
+    studentName: 'OJAS SINGH',
     inventoryId: 'inv-esp32-001',
     itemName: 'ESP32 NodeMCU Development Board',
     actionType: 'CHECKOUT',
     timestamp: new Date(Date.now() - 86400000 * 2).toISOString(),
     dueDate: new Date(Date.now() + 86400000 * 5).toISOString(),
-    conditionStatus: 'Good Working Order',
+    conditionStatus: 'Good Working Order (Photo Verified)',
+    snapshotUrl: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=400&q=80',
   },
   {
     id: 'chk-102',
-    studentId: 'stu-8a-002',
-    studentName: 'Maya Lin',
+    studentId: 'stu-ixa-001',
+    studentName: 'ADYANSH SHARMA',
     inventoryId: 'inv-mpu6050-003',
     itemName: 'MPU6050 6-Axis Gyroscope & Accelerometer',
     actionType: 'CHECKOUT',
     timestamp: new Date(Date.now() - 86400000 * 6).toISOString(),
-    dueDate: new Date(Date.now() - 86400000 * 1).toISOString(), // Overdue
-    conditionStatus: 'Minor Pin Bending',
+    dueDate: new Date(Date.now() - 86400000 * 1).toISOString(),
+    conditionStatus: 'Good Working Order',
+    snapshotUrl: 'https://images.unsplash.com/photo-1608564697071-ddf911d81370?auto=format&fit=crop&w=400&q=80',
   },
 ];

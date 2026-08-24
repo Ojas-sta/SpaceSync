@@ -515,10 +515,13 @@ async function runPrintStationHardeningTests() {
       {
         id: 'stu-test-01',
         studentId: 'STU-8A-901',
-        fullName: 'José María González-O\'Connor',
+        fullName: "José María González-O'Connor",
         className: 'Class 8A',
         avatarUrl: 'https://example.com/avatar.jpg',
+        schoolBarcode: 'SCH-8A-901',
+        spaceSyncBarcode: 'SPSK-8A-901',
         qrCodeData: 'STU-8A-901-JOSE_MARIA',
+        authCode: '123456',
       },
       {
         id: 'stu-test-02',
@@ -526,7 +529,10 @@ async function runPrintStationHardeningTests() {
         fullName: 'Alexander Bartholomew Christopher Chen-Vanderbilt Jr. III',
         className: 'Class 8A',
         avatarUrl: 'https://example.com/avatar.jpg',
+        schoolBarcode: 'SCH-8A-902',
+        spaceSyncBarcode: 'SPSK-8A-902',
         qrCodeData: 'STU-8A-902-ALEXANDER_BARTHOLOMEW_CHRISTOPHER',
+        authCode: '123456',
       },
       {
         id: 'stu-test-03',
@@ -534,7 +540,10 @@ async function runPrintStationHardeningTests() {
         fullName: '李小龙 (Bruce Lee)',
         className: 'Class 8A',
         avatarUrl: 'https://example.com/avatar.jpg',
+        schoolBarcode: 'SCH-8A-903',
+        spaceSyncBarcode: 'SPSK-8A-903',
         qrCodeData: 'STU-8A-903-BRUCE_LEE',
+        authCode: '123456',
       },
     ];
 

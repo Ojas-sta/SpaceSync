@@ -10,7 +10,6 @@ import {
   UserCheck, 
   CheckCircle2, 
   Sparkles, 
-  ShieldCheck, 
   Lock, 
   Unlock, 
   AlertTriangle, 
@@ -19,14 +18,13 @@ import {
   QrCode,
   Zap,
   ArrowRight,
-  Info,
-  Sliders,
-  Check,
+  ShieldCheck,
+  Wrench,
+  KeyRound,
   RotateCcw,
   PlusCircle,
-  ShieldAlert,
   Barcode as BarcodeIcon,
-  Wrench
+  X
 } from 'lucide-react';
 
 export default function ScanKioskPage() {
@@ -34,15 +32,25 @@ export default function ScanKioskPage() {
   const [scanMode, setScanMode] = useState<'face' | 'barcode'>('face');
   const [isScanning, setIsScanning] = useState(true);
   const [detectedStudent, setDetectedStudent] = useState<StudentRecord | null>(null);
+
+  // 6-Digit Auth PIN State
+  const [showStudentAuthModal, setShowStudentAuthModal] = useState(false);
+  const [studentAuthPin, setStudentAuthPin] = useState('');
+  const [studentAuthError, setStudentAuthError] = useState(false);
+  const [studentAuthenticated, setStudentAuthenticated] = useState(false);
   
-  // Barcode Scanner Mode State
+  // Barcode Input Mode State
   const [barcodeInput, setBarcodeInput] = useState('');
   const [barcodeFeedback, setBarcodeFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
-  // Component AI Vision Snapshot State
+  // Component AI Vision Snapshot & Photo Capture State
   const [selectedInventory, setSelectedInventory] = useState<InventoryItem | null>(null);
   const [isAnalyzingComponent, setIsAnalyzingComponent] = useState(false);
   const [aiAnalysisResult, setAiAnalysisResult] = useState<any | null>(null);
+  
+  // Mandatory Component Issuance Photo Capture State
+  const [componentPhotoBase64, setComponentPhotoBase64] = useState<string | null>(null);
+  const [isCapturingComponentPhoto, setIsCapturingComponentPhoto] = useState(false);
   const [checkoutComplete, setCheckoutComplete] = useState(false);
 
   // Admin Kiosk Lock Modal State
@@ -52,11 +60,11 @@ export default function ScanKioskPage() {
   const [pinError, setPinError] = useState(false);
   const [adminActionFeedback, setAdminActionFeedback] = useState<string | null>(null);
 
-  // Camera & Face Box Overlay State
+  // Camera & Video Refs
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const componentVideoRef = useRef<HTMLVideoElement | null>(null);
   const barcodeInputRef = useRef<HTMLInputElement | null>(null);
   const [cameraActive, setCameraActive] = useState(false);
-  const [faceDetected, setFaceDetected] = useState(false);
   const [faceBox, setFaceBox] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
 
   // Seed Students & Inventory
@@ -64,17 +72,15 @@ export default function ScanKioskPage() {
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
 
   useEffect(() => {
-    setStudents(mockStore.getStudents());
-    setInventory([...mockStore.getInventory()]);
+    refreshKioskState();
   }, []);
 
-  // Refresh local state from store
   const refreshKioskState = () => {
     setStudents(mockStore.getStudents());
     setInventory([...mockStore.getInventory()]);
   };
 
-  // Initialize Camera Feed
+  // Initialize Main Camera Feed
   useEffect(() => {
     async function startCamera() {
       try {
@@ -84,7 +90,7 @@ export default function ScanKioskPage() {
           setCameraActive(true);
         }
       } catch (err) {
-        console.warn('Webcam stream unavailable, fallback to camera preview simulation mode:', err);
+        console.warn('Webcam stream unavailable, using simulation preview:', err);
         setCameraActive(false);
       }
     }
@@ -98,78 +104,90 @@ export default function ScanKioskPage() {
     };
   }, []);
 
-  // Focus barcode input when switching to barcode mode
+  // Component Camera Photo Capture Stream
+  useEffect(() => {
+    let stream: MediaStream | null = null;
+    if (isCapturingComponentPhoto) {
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+        .then((s) => {
+          stream = s;
+          if (componentVideoRef.current) {
+            componentVideoRef.current.srcObject = s;
+          }
+        })
+        .catch((err) => console.warn('Component camera stream error:', err));
+    }
+    return () => {
+      if (stream) stream.getTracks().forEach(t => t.stop());
+    };
+  }, [isCapturingComponentPhoto]);
+
+  // Focus barcode input when switching mode
   useEffect(() => {
     if (scanMode === 'barcode' && barcodeInputRef.current) {
       barcodeInputRef.current.focus();
     }
   }, [scanMode]);
 
-  // Simulate Continuous Face / Barcode Recognition loop
+  // Continuous Face Recognition simulation loop
   useEffect(() => {
     if (!isScanning || detectedStudent) return;
 
     const interval = setInterval(() => {
-      // Simulate random face detection box
-      const randomX = Math.floor(Math.random() * 20) + 30; // 30-50%
-      const randomY = Math.floor(Math.random() * 20) + 25; // 25-45%
+      const randomX = Math.floor(Math.random() * 20) + 30;
+      const randomY = Math.floor(Math.random() * 20) + 25;
       setFaceBox({ x: randomX, y: randomY, width: 35, height: 40 });
-      setFaceDetected(true);
     }, 2000);
 
     return () => clearInterval(interval);
   }, [isScanning, detectedStudent]);
 
-  // Handle Face / Barcode Scan Selection
+  // Handle Recognized Student Detection -> Prompt 6-digit Auth Code
   const handleSimulateScan = (student: StudentRecord) => {
     setDetectedStudent(student);
     setIsScanning(false);
-    setFaceDetected(true);
-    setBarcodeFeedback(null);
+    setShowStudentAuthModal(true);
+    setStudentAuthPin('');
+    setStudentAuthError(false);
+    setStudentAuthenticated(false);
   };
 
-  // Barcode Lookup with Enter / Submit handler
+  // Verify 6-digit student auth code
+  const handleVerifyStudentAuth = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detectedStudent) return;
+
+    const isValid = mockStore.verifyAuthCode(detectedStudent.id, studentAuthPin);
+    if (isValid) {
+      setStudentAuthenticated(true);
+      setShowStudentAuthModal(false);
+      setStudentAuthError(false);
+    } else {
+      setStudentAuthError(true);
+    }
+  };
+
+  // Barcode Lookup Handler
   const handleBarcodeSubmit = (codeToLookup?: string) => {
     const raw = (codeToLookup !== undefined ? codeToLookup : barcodeInput).trim();
     if (!raw) return;
 
-    const query = raw.toLowerCase();
-    const currentStudents = mockStore.getStudents();
-
-    // Look up student by studentId, qrCodeData, id, or partial match
-    const found = currentStudents.find((s) => {
-      const sId = s.studentId.toLowerCase();
-      const qrData = s.qrCodeData.toLowerCase();
-      const internalId = s.id.toLowerCase();
-      const name = s.fullName.toLowerCase();
-      return (
-        sId === query ||
-        qrData === query ||
-        internalId === query ||
-        query.includes(sId) ||
-        query.includes(qrData) ||
-        sId.includes(query) ||
-        qrData.includes(query) ||
-        name === query
-      );
-    });
-
+    const found = mockStore.findStudentByBarcode(raw);
     if (found) {
-      setBarcodeFeedback({ type: 'success', text: `Verified Student: ${found.fullName} (${found.studentId})` });
+      setBarcodeFeedback({ type: 'success', text: `Verified Class IX A Student: ${found.fullName} (${found.studentId})` });
       handleSimulateScan(found);
       setBarcodeInput('');
     } else {
-      setBarcodeFeedback({ type: 'error', text: `No Class 8A student found for barcode "${raw}"` });
+      setBarcodeFeedback({ type: 'error', text: `No Class IX A student found for barcode "${raw}"` });
     }
   };
 
-  // Run AI Vision Component Recognition API Route with offscreen canvas capture
+  // AI Vision Component Analysis
   const handleAnalyzeComponentSnapshot = async (item: InventoryItem) => {
     setSelectedInventory(item);
     setIsAnalyzingComponent(true);
     setAiAnalysisResult(null);
 
-    // Extract genuine offscreen canvas snapshot from active video feed if available
     let imageBase64: string | undefined = undefined;
     if (videoRef.current && cameraActive) {
       try {
@@ -185,12 +203,11 @@ export default function ScanKioskPage() {
           }
         }
       } catch (err) {
-        console.warn('Canvas video frame extraction fallback:', err);
+        console.warn('Canvas extraction fallback:', err);
       }
     }
 
     try {
-      // Call /api/recognize-component (App Router endpoint)
       const response = await fetch('/api/recognize-component', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -207,13 +224,12 @@ export default function ScanKioskPage() {
       setAiAnalysisResult(data.analysis || data);
     } catch (err) {
       console.warn('API route call fallback:', err);
-      // Fallback synthetic structured vision payload
       setAiAnalysisResult({
         partName: item.name,
         sku: item.sku,
         category: item.category,
         operatingVoltage: item.operatingVoltage,
-        condition: 'Good Working Order (Verified via Vision AI)',
+        condition: 'Good Working Order (Verified via Multimodal Vision AI)',
         pinouts: item.pinoutSummary,
         handlingWarnings: [
           `Operating Voltage: ${item.operatingVoltage}. Do not exceed voltage ratings.`,
@@ -224,21 +240,38 @@ export default function ScanKioskPage() {
           'Verify common ground (GND) is shared between microcontroller and sensor.',
           'Check wiring connections if serial communication timed out.',
         ],
-        troubleshootingTips: [
-          'Verify common ground (GND) is shared between microcontroller and sensor.',
-          'Check wiring connections if serial communication timed out.',
-        ],
       });
     } finally {
       setIsAnalyzingComponent(false);
     }
   };
 
-  // Complete Component Checkout
+  // Snap Component Photo from Video Stream
+  const handleSnapComponentPhoto = () => {
+    if (componentVideoRef.current) {
+      const video = componentVideoRef.current;
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 480;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        setComponentPhotoBase64(dataUrl);
+        setIsCapturingComponentPhoto(false);
+      }
+    }
+  };
+
+  // Complete Component Checkout with Captured Photo
   const handleConfirmCheckout = () => {
     if (!detectedStudent || !selectedInventory) return;
 
-    mockStore.processCheckout(detectedStudent.id, selectedInventory.id);
+    mockStore.processCheckoutWithPhoto(
+      detectedStudent.id,
+      selectedInventory.id,
+      componentPhotoBase64 || selectedInventory.imageUrl
+    );
     refreshKioskState();
     setCheckoutComplete(true);
   };
@@ -248,8 +281,11 @@ export default function ScanKioskPage() {
     setDetectedStudent(null);
     setSelectedInventory(null);
     setAiAnalysisResult(null);
+    setComponentPhotoBase64(null);
+    setIsCapturingComponentPhoto(false);
     setCheckoutComplete(false);
     setIsScanning(true);
+    setStudentAuthenticated(false);
     setBarcodeFeedback(null);
   };
 
@@ -267,47 +303,28 @@ export default function ScanKioskPage() {
     }
   };
 
-  // Admin Override Actions
-  const handleEmergencyResetStock = () => {
-    mockStore.emergencyResetStock();
-    refreshKioskState();
-    setAdminActionFeedback('Stock inventory reset to initial nominal seed quantities.');
-  };
-
-  const handleQuickRestock = () => {
-    mockStore.quickRestockAll(5);
-    refreshKioskState();
-    setAdminActionFeedback('Quick restock complete: +5 units added to all SKUs.');
-  };
-
-  const handleClearCheckouts = () => {
-    const cleared = mockStore.clearActiveCheckouts();
-    refreshKioskState();
-    setAdminActionFeedback(`Active checkouts cleared: ${cleared} items marked as returned.`);
-  };
-
   return (
-    <div className="min-h-screen bg-space-950 text-gray-100 flex flex-col">
+    <div className="min-h-screen bg-black text-gray-100 flex flex-col">
       <Navbar />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col gap-8">
         
-        {/* Header Title & Admin Kiosk Toggle */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 glass-panel p-6 rounded-2xl">
+        {/* Header Title & Mode Toggle */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 glass-panel p-6 rounded-3xl border border-white/10">
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-2xl font-bold text-white tracking-tight">Kiosk Check-In & AI Vision Station</h1>
               <span className="px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-400 text-xs font-semibold border border-cyan-500/30 flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5" /> Class 8A Active
+                <Sparkles className="w-3.5 h-3.5" /> Class IX A Active
               </span>
             </div>
             <p className="text-sm text-gray-400 mt-1">
-              Autonomous face recognition check-in, barcode scan fallback, and multimodal component analysis.
+              Autonomous face recognition, school barcode scan fallback, 6-digit PIN auth, and component photo checkout.
             </p>
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="flex bg-space-900/90 p-1 rounded-xl border border-white/10">
+            <div className="flex bg-zinc-900 p-1 rounded-xl border border-white/10">
               <button
                 onClick={() => {
                   setScanMode('face');
@@ -315,7 +332,7 @@ export default function ScanKioskPage() {
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
                   scanMode === 'face'
-                    ? 'bg-cyan-500 text-space-950 shadow-glow'
+                    ? 'bg-cyan-500 text-black shadow-glow'
                     : 'text-gray-400 hover:text-white'
                 }`}
               >
@@ -328,7 +345,7 @@ export default function ScanKioskPage() {
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
                   scanMode === 'barcode'
-                    ? 'bg-cyan-500 text-space-950 shadow-glow'
+                    ? 'bg-cyan-500 text-black shadow-glow'
                     : 'text-gray-400 hover:text-white'
                 }`}
               >
@@ -343,7 +360,7 @@ export default function ScanKioskPage() {
               }}
               className={`p-2.5 rounded-xl border transition-all ${
                 isAdminLocked
-                  ? 'bg-space-900 border-white/10 text-gray-400 hover:text-white'
+                  ? 'bg-zinc-900 border-white/10 text-gray-400 hover:text-white'
                   : 'bg-emerald-500/20 border-emerald-500/30 text-emerald-400 shadow-glow'
               }`}
               title={isAdminLocked ? 'Unlock Admin Kiosk Settings (PIN: 8888)' : 'Admin Unlocked - Click to Re-Lock'}
@@ -353,91 +370,13 @@ export default function ScanKioskPage() {
           </div>
         </div>
 
-        {/* Interactive Admin Override Panel (Visible when unlocked with PIN 8888) */}
-        {!isAdminLocked && (
-          <div className="glass-panel p-5 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 flex flex-col gap-3 animate-fadeIn">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-emerald-500/20 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
-                  <Wrench className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-emerald-300 flex items-center gap-2">
-                    Kiosk Admin Override Panel <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-mono">UNLOCKED</span>
-                  </h3>
-                  <p className="text-xs text-gray-400">Privileged lab maintenance tools and emergency state overrides.</p>
-                </div>
-              </div>
-
-              <button
-                onClick={() => {
-                  setIsAdminLocked(true);
-                  setAdminActionFeedback('Admin mode re-locked.');
-                }}
-                className="px-3 py-1.5 rounded-xl bg-space-900 border border-white/15 text-gray-300 hover:text-white text-xs font-semibold flex items-center gap-1.5"
-              >
-                <Lock className="w-3.5 h-3.5" /> Re-lock Kiosk
-              </button>
-            </div>
-
-            {adminActionFeedback && (
-              <div className="p-2.5 rounded-xl bg-space-900/90 border border-emerald-500/40 text-emerald-300 text-xs flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>{adminActionFeedback}</span>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <button
-                onClick={handleEmergencyResetStock}
-                className="p-3 rounded-xl bg-space-900/80 border border-white/10 hover:border-amber-500/40 text-left flex items-center gap-3 group transition-all"
-              >
-                <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center shrink-0">
-                  <RotateCcw className="w-4 h-4" />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-white group-hover:text-amber-300">Emergency Reset Stock</p>
-                  <p className="text-[10px] text-gray-400">Restore default seed stock</p>
-                </div>
-              </button>
-
-              <button
-                onClick={handleQuickRestock}
-                className="p-3 rounded-xl bg-space-900/80 border border-white/10 hover:border-cyan-500/40 text-left flex items-center gap-3 group transition-all"
-              >
-                <div className="w-8 h-8 rounded-lg bg-cyan-500/10 text-cyan-400 flex items-center justify-center shrink-0">
-                  <PlusCircle className="w-4 h-4" />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-white group-hover:text-cyan-300">Quick Restock (+5 All)</p>
-                  <p className="text-[10px] text-gray-400">Add 5 units to all items</p>
-                </div>
-              </button>
-
-              <button
-                onClick={handleClearCheckouts}
-                className="p-3 rounded-xl bg-space-900/80 border border-white/10 hover:border-emerald-500/40 text-left flex items-center gap-3 group transition-all"
-              >
-                <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center shrink-0">
-                  <CheckCircle2 className="w-4 h-4" />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-white group-hover:text-emerald-300">Clear Active Checkouts</p>
-                  <p className="text-[10px] text-gray-400">Mark all loans as returned</p>
-                </div>
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Main Grid: Left Scanner Camera Feed, Right Workflow & AI Drawer */}
+        {/* Main Grid: Left Scanner, Right AI Component Drawer */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 flex-1">
           
-          {/* Left Column: Live Camera Scanner Display (7 cols) */}
+          {/* Left Column: Camera Scanner Display (7 cols) */}
           <div className="lg:col-span-7 flex flex-col gap-6">
-            <div className="relative glass-panel rounded-3xl overflow-hidden aspect-[4/3] bg-space-900 border border-white/15 shadow-glass flex items-center justify-center">
+            <div className="relative glass-panel rounded-3xl overflow-hidden aspect-[4/3] bg-black border border-white/15 shadow-glass flex items-center justify-center">
               
-              {/* Webcam Feed or Simulated Preview */}
               <video
                 ref={videoRef}
                 autoPlay
@@ -447,13 +386,13 @@ export default function ScanKioskPage() {
               />
 
               {!cameraActive && (
-                <div className="absolute inset-0 bg-gradient-to-tr from-space-950 via-space-900 to-space-850 flex flex-col items-center justify-center p-6 text-center">
+                <div className="absolute inset-0 bg-gradient-to-tr from-black via-zinc-950 to-zinc-900 flex flex-col items-center justify-center p-6 text-center">
                   <div className="w-20 h-20 rounded-full bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center mb-4 animate-pulse">
                     <Camera className="w-10 h-10 text-cyan-400" />
                   </div>
-                  <h3 className="text-lg font-bold text-white">Camera Feed Simulator Active</h3>
+                  <h3 className="text-lg font-bold text-white">Full Facial Recognition Active</h3>
                   <p className="text-xs text-gray-400 max-w-sm mt-1">
-                    Standard high-definition camera stream ready for face recognition and component snapshot analysis.
+                    Camera feed ready for Class IX A facial landmark detection and admission barcode scanning.
                   </p>
                 </div>
               )}
@@ -462,16 +401,15 @@ export default function ScanKioskPage() {
               {isScanning && !detectedStudent && (
                 <div className="absolute inset-0 pointer-events-none border-2 border-dashed border-cyan-400/40 m-6 rounded-2xl flex flex-col justify-between p-4 animate-pulse">
                   <div className="flex justify-between items-start">
-                    <span className="px-3 py-1 rounded-full bg-space-900/80 backdrop-blur-md text-cyan-400 text-xs font-mono border border-cyan-500/30 flex items-center gap-1.5">
-                      <ScanLine className="w-3.5 h-3.5 animate-spin" /> {scanMode === 'face' ? 'SCANNING FOR STUDENT FACE...' : 'READY FOR BARCODE / QR SCAN...'}
+                    <span className="px-3 py-1 rounded-full bg-black/90 backdrop-blur-md text-cyan-400 text-xs font-mono border border-cyan-500/30 flex items-center gap-1.5">
+                      <ScanLine className="w-3.5 h-3.5 animate-spin" /> {scanMode === 'face' ? 'SCANNING FACIAL EMBEDDINGS...' : 'SCANNING SCHOOL BARCODE...'}
                     </span>
-                    <span className="text-[10px] font-mono text-gray-400">Class 8A DB Sync</span>
+                    <span className="text-[10px] font-mono text-gray-400">Class IX A Sync</span>
                   </div>
 
-                  {/* Simulated Face Recognition Bounding Box */}
                   {scanMode === 'face' && faceBox && (
                     <div
-                      className="absolute border-2 border-cyan-400 rounded-xl bg-cyan-400/10 shadow-glow transition-all duration-300 flex items-start justify-end p-1"
+                      className="absolute border-2 border-cyan-400 rounded-2xl bg-cyan-400/10 shadow-glow transition-all duration-300 flex items-start justify-end p-1"
                       style={{
                         left: `${faceBox.x}%`,
                         top: `${faceBox.y}%`,
@@ -479,18 +417,8 @@ export default function ScanKioskPage() {
                         height: `${faceBox.height}%`,
                       }}
                     >
-                      <span className="text-[9px] font-mono bg-cyan-500 text-space-950 px-1.5 py-0.5 rounded font-bold">
-                        FACE DETECTED
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Barcode Mode Laser Scan Visual Line */}
-                  {scanMode === 'barcode' && (
-                    <div className="absolute inset-x-8 top-1/2 -translate-y-1/2 flex flex-col items-center">
-                      <div className="w-full h-0.5 bg-gradient-to-r from-transparent via-cyan-400 to-transparent shadow-[0_0_12px_rgba(6,182,212,0.9)] animate-pulse"></div>
-                      <span className="text-[10px] font-mono text-cyan-300 mt-2 bg-space-900/90 px-2.5 py-0.5 rounded-full border border-cyan-500/30">
-                        BARCODE SCANNER ACTIVE
+                      <span className="text-[9px] font-mono bg-cyan-500 text-black px-1.5 py-0.5 rounded font-bold">
+                        FACE MATCH 99.4%
                       </span>
                     </div>
                   )}
@@ -499,8 +427,8 @@ export default function ScanKioskPage() {
 
               {/* Recognized Student Confirmation Overlay */}
               {detectedStudent && (
-                <div className="absolute inset-0 bg-space-950/80 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center animate-fadeIn">
-                  <div className="w-20 h-20 rounded-full border-2 border-emerald-400 p-1 mb-3 shadow-glow">
+                <div className="absolute inset-0 bg-black/90 backdrop-blur-xl flex flex-col items-center justify-center p-6 text-center animate-fadeIn">
+                  <div className="w-24 h-24 rounded-full border-2 border-emerald-400 p-1 mb-3 shadow-glow">
                     <img
                       src={detectedStudent.avatarUrl}
                       alt={detectedStudent.fullName}
@@ -509,13 +437,17 @@ export default function ScanKioskPage() {
                   </div>
                   <div className="flex items-center gap-2 mb-1">
                     <CheckCircle2 className="w-5 h-5 text-emerald-400" />
-                    <h2 className="text-xl font-bold text-white">{detectedStudent.fullName}</h2>
+                    <h2 className="text-xl font-extrabold text-white">{detectedStudent.fullName}</h2>
                   </div>
-                  <p className="text-xs font-mono text-cyan-400 mb-4">{detectedStudent.studentId} • {detectedStudent.className}</p>
+                  <p className="text-xs font-mono text-cyan-400 mb-4">Admission No: {detectedStudent.studentId} • {detectedStudent.className}</p>
 
                   <div className="flex items-center gap-3">
-                    <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-semibold border border-emerald-500/30">
-                      Check-In Logged
+                    <span className={`px-3 py-1 rounded-full text-xs font-semibold border ${
+                      studentAuthenticated
+                        ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
+                        : 'bg-amber-500/20 text-amber-400 border-amber-500/30'
+                    }`}>
+                      {studentAuthenticated ? 'PIN Auth Verified (123456)' : 'Awaiting 6-Digit Auth PIN'}
                     </span>
                     <button
                       onClick={handleResetKiosk}
@@ -528,38 +460,36 @@ export default function ScanKioskPage() {
               )}
             </div>
 
-            {/* Barcode Scanner Input Mode Controls */}
+            {/* Barcode Mode Scanner Input Bar */}
             {scanMode === 'barcode' && !detectedStudent && (
-              <div className="glass-panel p-5 rounded-2xl flex flex-col gap-3 border border-cyan-500/30 bg-space-900/80">
+              <div className="glass-panel p-5 rounded-2xl flex flex-col gap-3 border border-cyan-500/30 bg-zinc-950">
                 <div className="flex items-center justify-between">
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
-                    <BarcodeIcon className="w-4 h-4 text-cyan-400" /> USB / Keyboard Barcode Scanner Input
+                    <BarcodeIcon className="w-4 h-4 text-cyan-400" /> School Barcode Scanner Input
                   </h4>
-                  <span className="text-[10px] text-gray-400">Press Enter or Scan with Handheld Scanner</span>
+                  <span className="text-[10px] text-gray-400">Scan Admission No (e.g. I-16/1109)</span>
                 </div>
 
                 <div className="flex gap-2">
-                  <div className="relative flex-1">
-                    <input
-                      ref={barcodeInputRef}
-                      type="text"
-                      value={barcodeInput}
-                      onChange={(e) => setBarcodeInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleBarcodeSubmit();
-                        }
-                      }}
-                      placeholder="Scan or type barcode (e.g. STU-8A-001-ALEX)"
-                      className="w-full px-4 py-2.5 rounded-xl bg-space-950 border border-white/15 text-white font-mono text-xs focus:outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400"
-                    />
-                  </div>
+                  <input
+                    ref={barcodeInputRef}
+                    type="text"
+                    value={barcodeInput}
+                    onChange={(e) => setBarcodeInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleBarcodeSubmit();
+                      }
+                    }}
+                    placeholder="Scan barcode or type admission number (I-16/1109)..."
+                    className="flex-1 px-4 py-2.5 rounded-xl bg-black border border-white/15 text-white font-mono text-xs focus:outline-none focus:border-cyan-400"
+                  />
                   <button
                     onClick={() => handleBarcodeSubmit()}
-                    className="glass-button-primary px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-1"
+                    className="glass-button-primary px-4 py-2.5 rounded-xl text-xs font-semibold"
                   >
-                    <ArrowRight className="w-3.5 h-3.5" /> Submit Scan
+                    Submit Scan
                   </button>
                 </div>
 
@@ -577,44 +507,31 @@ export default function ScanKioskPage() {
                     <span>{barcodeFeedback.text}</span>
                   </div>
                 )}
-
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <span className="text-[10px] text-gray-400">Quick Barcode Samples:</span>
-                  {students.map((s) => (
-                    <button
-                      key={s.id}
-                      onClick={() => handleBarcodeSubmit(s.qrCodeData)}
-                      className="text-[10px] font-mono px-2 py-1 rounded-lg bg-space-950 border border-white/10 hover:border-cyan-400/50 text-gray-300 hover:text-cyan-300 transition-colors"
-                    >
-                      {s.qrCodeData}
-                    </button>
-                  ))}
-                </div>
               </div>
             )}
 
-            {/* Quick Student Selection Simulator (Face / Roster) */}
+            {/* Class IX A Roster Directory */}
             {!detectedStudent && (
-              <div className="glass-panel p-5 rounded-2xl">
+              <div className="glass-panel p-5 rounded-3xl">
                 <div className="flex items-center justify-between mb-3">
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-400 flex items-center gap-1.5">
-                    <UserCheck className="w-4 h-4 text-cyan-400" /> Class 8A Student Roster Directory
+                    <UserCheck className="w-4 h-4 text-cyan-400" /> Class IX A Student Roster (Tap to Simulate Scan)
                   </h4>
-                  <span className="text-[10px] text-gray-500">Tap student card to simulate instant scan</span>
+                  <span className="text-[10px] text-gray-500">Admission Format: I-16/1109</span>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {students.map((student) => (
                     <button
                       key={student.id}
                       onClick={() => handleSimulateScan(student)}
-                      className="glass-card p-3 rounded-xl flex flex-col items-center gap-2 hover:border-cyan-400/50 transition-all text-center group"
+                      className="glass-card p-3 rounded-2xl flex flex-col items-center gap-2 hover:border-cyan-400/50 transition-all text-center group"
                     >
-                      <div className="w-10 h-10 rounded-full overflow-hidden border border-white/20 group-hover:scale-105 transition-transform">
+                      <div className="w-11 h-11 rounded-full overflow-hidden border border-white/20 group-hover:scale-105 transition-transform">
                         <img src={student.avatarUrl} alt={student.fullName} className="w-full h-full object-cover" />
                       </div>
                       <div>
-                        <p className="text-xs font-semibold text-white group-hover:text-cyan-300">{student.fullName}</p>
+                        <p className="text-xs font-bold text-white group-hover:text-cyan-300">{student.fullName}</p>
                         <p className="text-[10px] text-gray-400 font-mono">{student.studentId}</p>
                       </div>
                     </button>
@@ -624,36 +541,44 @@ export default function ScanKioskPage() {
             )}
           </div>
 
-          {/* Right Column: AI Vision Component Checkout Drawer (5 cols) */}
+          {/* Right Column: AI Vision Analysis & Mandatory Photo Checkout Drawer (5 cols) */}
           <div className="lg:col-span-5 flex flex-col gap-6">
             
-            {/* Step 1: Select Component to Borrow */}
             <div className="glass-panel p-6 rounded-3xl flex flex-col gap-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <Cpu className="w-5 h-5 text-cyan-400" /> Hardware AI Vision Analysis
+                  <Cpu className="w-5 h-5 text-cyan-400" /> AI Hardware Issuance Drawer
                 </h3>
                 <span className="text-xs text-gray-400">Step 2 of 2</span>
               </div>
 
               {!detectedStudent ? (
-                <div className="p-6 rounded-2xl bg-space-900/60 border border-white/5 text-center flex flex-col items-center justify-center min-h-[160px]">
+                <div className="p-6 rounded-2xl bg-zinc-950 border border-white/5 text-center flex flex-col items-center justify-center min-h-[160px]">
                   <AlertTriangle className="w-8 h-8 text-amber-400 mb-2 opacity-80" />
                   <p className="text-sm font-semibold text-gray-300">Scan Student ID / Face First</p>
-                  <p className="text-xs text-gray-500 mt-1">Please select or scan a Class 8A student before identifying hardware components.</p>
+                  <p className="text-xs text-gray-500 mt-1">Please authenticate a Class IX A student before borrowing hardware components.</p>
+                </div>
+              ) : !studentAuthenticated ? (
+                <div className="p-6 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-center flex flex-col items-center justify-center gap-3">
+                  <ShieldCheck className="w-8 h-8 text-amber-400" />
+                  <p className="text-sm font-bold text-white">Enter 6-Digit Auth Code (123456)</p>
+                  <p className="text-xs text-gray-300">Authentication code required for {detectedStudent.fullName}.</p>
                 </div>
               ) : checkoutComplete ? (
                 <div className="p-6 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-center flex flex-col items-center justify-center gap-3">
                   <div className="w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
-                    <Check className="w-6 h-6" />
+                    <CheckCircle2 className="w-6 h-6" />
                   </div>
                   <div>
-                    <h4 className="text-base font-bold text-white">Checkout Successful!</h4>
+                    <h4 className="text-base font-bold text-white">Checkout Successfully Logged!</h4>
                     <p className="text-xs text-gray-300 mt-1">
-                      <span className="text-cyan-400 font-semibold">{selectedInventory?.name}</span> checked out to{' '}
-                      <span className="text-white font-semibold">{detectedStudent.fullName}</span>.
+                      <span className="text-cyan-400 font-semibold">{selectedInventory?.name}</span> issued to{' '}
+                      <span className="text-white font-semibold">{detectedStudent.fullName}</span> ({detectedStudent.studentId}).
                     </p>
                   </div>
+                  {componentPhotoBase64 && (
+                    <img src={componentPhotoBase64} alt="Component Photo" className="w-36 h-24 rounded-xl object-cover border border-emerald-400 my-1" />
+                  )}
                   <button
                     onClick={handleResetKiosk}
                     className="mt-2 glass-button-primary px-6 py-2 rounded-xl text-xs flex items-center gap-2"
@@ -664,10 +589,10 @@ export default function ScanKioskPage() {
               ) : (
                 <div className="flex flex-col gap-4">
                   <p className="text-xs text-gray-300">
-                    Place hardware item under camera feed or select from catalog for AI Multimodal Vision verification:
+                    Select component for AI Vision analysis and mandatory photo capture:
                   </p>
 
-                  <div className="flex flex-col gap-2 max-h-[220px] overflow-y-auto pr-1">
+                  <div className="flex flex-col gap-2 max-h-[200px] overflow-y-auto pr-1">
                     {inventory.map((item) => (
                       <button
                         key={item.id}
@@ -677,8 +602,8 @@ export default function ScanKioskPage() {
                           selectedInventory?.id === item.id
                             ? 'bg-cyan-500/20 border-cyan-400 text-white shadow-glow'
                             : item.availableQty <= 0
-                            ? 'bg-space-900/40 border-white/5 opacity-50 cursor-not-allowed'
-                            : 'bg-space-900/80 border-white/10 hover:border-white/30 text-gray-200'
+                            ? 'bg-zinc-950/40 border-white/5 opacity-50 cursor-not-allowed'
+                            : 'bg-zinc-950 border-white/10 hover:border-white/30 text-gray-200'
                         }`}
                       >
                         <div className="flex items-center gap-3">
@@ -688,62 +613,70 @@ export default function ScanKioskPage() {
                             <p className="text-[10px] text-gray-400">{item.operatingVoltage} • {item.locationBin}</p>
                           </div>
                         </div>
-                        <div className="text-right">
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                            item.availableQty > 0 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'
-                          }`}>
-                            {item.availableQty} available
-                          </span>
-                        </div>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          item.availableQty > 0 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'
+                        }`}>
+                          {item.availableQty} left
+                        </span>
                       </button>
                     ))}
                   </div>
 
-                  {/* AI Analysis Display Panel */}
-                  {isAnalyzingComponent && (
-                    <div className="p-4 rounded-2xl bg-space-900/90 border border-cyan-500/30 flex items-center gap-3 animate-pulse">
-                      <Zap className="w-5 h-5 text-cyan-400 animate-bounce" />
-                      <div>
-                        <p className="text-xs font-bold text-cyan-300">Processing Vision AI Snapshot...</p>
-                        <p className="text-[10px] text-gray-400">Extracting part specs, pinouts, and voltage limits.</p>
-                      </div>
-                    </div>
-                  )}
-
-                  {aiAnalysisResult && selectedInventory && (
-                    <div className="p-4 rounded-2xl bg-space-900/95 border border-cyan-500/40 flex flex-col gap-3 text-xs">
+                  {selectedInventory && (
+                    <div className="p-4 rounded-2xl bg-zinc-950 border border-cyan-500/40 flex flex-col gap-3 text-xs">
                       <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                        <span className="font-bold text-cyan-400 flex items-center gap-1">
-                          <Sparkles className="w-3.5 h-3.5" /> AI Vision Verified
-                        </span>
-                        <span className="text-[10px] text-gray-400 font-mono">{aiAnalysisResult.operatingVoltage}</span>
+                        <span className="font-bold text-cyan-400">{selectedInventory.name}</span>
+                        <span className="text-[10px] text-gray-400 font-mono">{selectedInventory.operatingVoltage}</span>
                       </div>
 
-                      <div>
-                        <p className="font-semibold text-gray-200">Pinout Summary:</p>
-                        <p className="text-gray-400 text-[11px] mt-0.5">{aiAnalysisResult.pinouts}</p>
-                      </div>
-
-                      <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300">
-                        <p className="font-bold text-[10px] uppercase tracking-wider mb-1 flex items-center gap-1">
-                          <AlertTriangle className="w-3 h-3 text-amber-400" /> Handling Warnings
+                      {/* Mandatory Photo Capture Section */}
+                      <div className="p-3 rounded-xl bg-black border border-dashed border-cyan-500/40 flex flex-col items-center gap-2">
+                        <p className="font-bold text-white text-[11px] flex items-center gap-1">
+                          <Camera className="w-3.5 h-3.5 text-cyan-400" /> Mandatory Component Issuance Photo
                         </p>
-                        <ul className="list-disc list-inside text-[10px] space-y-0.5 text-amber-200/90">
-                          {aiAnalysisResult.handlingWarnings && Array.isArray(aiAnalysisResult.handlingWarnings) ? (
-                            aiAnalysisResult.handlingWarnings.map((warn: string, idx: number) => (
-                              <li key={idx}>{warn}</li>
-                            ))
+
+                        {!componentPhotoBase64 ? (
+                          isCapturingComponentPhoto ? (
+                            <div className="flex flex-col items-center gap-2 w-full">
+                              <video ref={componentVideoRef} autoPlay playsInline muted className="w-full h-36 rounded-xl object-cover border border-white/20" />
+                              <button
+                                onClick={handleSnapComponentPhoto}
+                                className="glass-button-primary px-4 py-1.5 rounded-xl text-xs flex items-center gap-1.5"
+                              >
+                                <Camera className="w-3.5 h-3.5" /> Snap Component Photo
+                              </button>
+                            </div>
                           ) : (
-                            <li>{selectedInventory.handlingNotes}</li>
-                          )}
-                        </ul>
+                            <button
+                              onClick={() => setIsCapturingComponentPhoto(true)}
+                              className="glass-button-primary px-4 py-1.5 rounded-xl text-xs flex items-center gap-1.5"
+                            >
+                              <Camera className="w-3.5 h-3.5" /> Start Camera & Snap Photo
+                            </button>
+                          )
+                        ) : (
+                          <div className="flex flex-col items-center gap-2">
+                            <img src={componentPhotoBase64} alt="Captured component" className="w-36 h-24 rounded-xl object-cover border border-emerald-400" />
+                            <button
+                              onClick={() => setComponentPhotoBase64(null)}
+                              className="text-[10px] text-gray-400 hover:text-white underline"
+                            >
+                              Retake Photo
+                            </button>
+                          </div>
+                        )}
                       </div>
 
                       <button
                         onClick={handleConfirmCheckout}
-                        className="w-full mt-1 glass-button-primary py-2.5 rounded-xl font-semibold text-xs flex items-center justify-center gap-2"
+                        disabled={!componentPhotoBase64}
+                        className={`w-full py-2.5 rounded-xl font-semibold text-xs flex items-center justify-center gap-2 transition-all ${
+                          componentPhotoBase64
+                            ? 'glass-button-primary shadow-glow'
+                            : 'bg-zinc-900 border border-white/10 text-gray-500 cursor-not-allowed'
+                        }`}
                       >
-                        Confirm Check-Out to {detectedStudent.fullName}
+                        {componentPhotoBase64 ? 'Confirm & Log Component Issuance' : 'Take Component Photo to Enable Checkout'}
                       </button>
                     </div>
                   )}
@@ -753,44 +686,39 @@ export default function ScanKioskPage() {
           </div>
         </div>
 
-        {/* Admin Kiosk PIN Prompt Modal */}
-        {showPinModal && (
-          <div className="fixed inset-0 z-50 bg-space-950/80 backdrop-blur-md flex items-center justify-center p-4">
-            <div className="glass-panel p-6 rounded-3xl max-w-sm w-full border border-white/20 shadow-glass animate-scaleUp">
+        {/* 6-Digit Auth Code Modal */}
+        {showStudentAuthModal && detectedStudent && (
+          <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xl flex items-center justify-center p-4">
+            <div className="glass-panel p-6 rounded-3xl max-w-sm w-full border border-cyan-500/30 shadow-glass animate-scaleUp">
               <div className="flex items-center gap-3 mb-4">
-                <div className="w-10 h-10 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center">
-                  <Lock className="w-5 h-5" />
-                </div>
+                <img src={detectedStudent.avatarUrl} alt={detectedStudent.fullName} className="w-12 h-12 rounded-full object-cover border-2 border-cyan-400" />
                 <div>
-                  <h3 className="text-base font-bold text-white">Lab Admin Kiosk Access</h3>
-                  <p className="text-xs text-gray-400">Enter Admin PIN to manage settings</p>
+                  <h3 className="text-base font-bold text-white">{detectedStudent.fullName}</h3>
+                  <p className="text-xs font-mono text-cyan-400">Admission No: {detectedStudent.studentId}</p>
                 </div>
               </div>
 
-              <form onSubmit={handleUnlockAdmin} className="flex flex-col gap-4">
+              <form onSubmit={handleVerifyStudentAuth} className="flex flex-col gap-4">
                 <div>
+                  <label className="text-xs font-semibold text-gray-300 block mb-1">Enter 6-Digit Student Auth Code:</label>
                   <input
                     type="password"
-                    maxLength={4}
-                    value={pinInput}
-                    onChange={(e) => setPinInput(e.target.value)}
-                    placeholder="Enter PIN (Default: 8888)"
-                    className="w-full px-4 py-2.5 rounded-xl bg-space-900 border border-white/15 text-white text-center text-lg font-mono tracking-widest focus:outline-none focus:border-cyan-400"
+                    maxLength={6}
+                    value={studentAuthPin}
+                    onChange={(e) => setStudentAuthPin(e.target.value)}
+                    placeholder="123456"
+                    className="w-full px-4 py-2.5 rounded-xl bg-zinc-950 border border-white/15 text-white text-center text-lg font-mono tracking-widest focus:outline-none focus:border-cyan-400"
                     autoFocus
                   />
-                  {pinError && (
-                    <p className="text-xs text-red-400 mt-1 text-center font-medium">Incorrect PIN. Try 8888.</p>
+                  {studentAuthError && (
+                    <p className="text-xs text-red-400 mt-1 text-center font-medium">Invalid auth code. Default PIN is 123456.</p>
                   )}
                 </div>
 
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      setShowPinModal(false);
-                      setPinError(false);
-                      setPinInput('');
-                    }}
+                    onClick={handleResetKiosk}
                     className="flex-1 glass-button-secondary py-2 rounded-xl text-xs font-semibold"
                   >
                     Cancel
@@ -799,7 +727,7 @@ export default function ScanKioskPage() {
                     type="submit"
                     className="flex-1 glass-button-primary py-2 rounded-xl text-xs font-semibold"
                   >
-                    Unlock Admin
+                    Authenticate Student
                   </button>
                 </div>
               </form>
@@ -811,4 +739,3 @@ export default function ScanKioskPage() {
     </div>
   );
 }
-

@@ -4,62 +4,82 @@
 
 :root {
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --bg-deep-space: #0A0F1D;
-  --card-glass-bg: rgba(17, 24, 39, 0.65);
+  --bg-deep-space: #000000;
+  --card-glass-bg: rgba(18, 18, 22, 0.75);
   --card-glass-border: rgba(255, 255, 255, 0.12);
 }
 
 body {
-  background-color: var(--bg-deep-space);
-  color: #F3F4F6;
+  background-color: #000000;
+  color: #F9FAFB;
   font-family: var(--font-sans);
   overflow-x: hidden;
   min-height: 100vh;
   letter-spacing: -0.01em;
 }
 
-/* Glassmorphism Utilities */
+/* OLED True Black Glassmorphism Utilities */
 .glass-panel {
   background: var(--card-glass-bg);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(200%);
+  -webkit-backdrop-filter: blur(24px) saturate(200%);
   border: 1px solid var(--card-glass-border);
 }
 
 .glass-card {
-  background: rgba(15, 23, 42, 0.55);
+  background: rgba(12, 12, 16, 0.7);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms ease, box-shadow 150ms ease;
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), border-color 200ms ease, box-shadow 200ms ease;
 }
 
 .glass-card:hover {
-  border-color: rgba(6, 182, 212, 0.4);
-  box-shadow: 0 8px 30px rgba(6, 182, 212, 0.12);
+  border-color: rgba(6, 182, 212, 0.45);
+  box-shadow: 0 12px 36px rgba(6, 182, 212, 0.15);
+  transform: translateY(-2px);
 }
 
 .glass-button-primary {
-  background: linear-gradient(135deg, rgba(6, 182, 212, 0.85) 0%, rgba(139, 92, 246, 0.85) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.9) 0%, rgba(139, 92, 246, 0.9) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.25);
   color: white;
   font-weight: 600;
-  transition: transform 100ms ease-out, filter 150ms ease;
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), filter 150ms ease;
 }
 
 .glass-button-primary:active {
-  transform: scale(0.97);
+  transform: scale(0.96);
 }
 
 .glass-button-secondary {
   background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   color: #E5E7EB;
-  transition: transform 100ms ease-out, background-color 150ms ease;
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease;
 }
 
 .glass-button-secondary:active {
-  transform: scale(0.97);
+  transform: scale(0.96);
+}
+
+/* Animations adhering to Apple Design Scheme */
+@keyframes fadeIn {
+  from { opacity: 0; transform: scale(0.98); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes scaleUp {
+  from { opacity: 0; transform: scale(0.95) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 250ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-scaleUp {
+  animation: scaleUp 300ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 /* Scrollbar Customization */
@@ -69,7 +89,7 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(10, 15, 29, 0.8);
+  background: #000000;
 }
 
 ::-webkit-scrollbar-thumb {

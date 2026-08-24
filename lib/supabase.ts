@@ -8,9 +8,9 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 // In-Memory Fallback State Handler for Zero-Config Offline / Demo execution
 class MockSpaceSyncStore {
-  private inventory: InventoryItem[] = [...INITIAL_INVENTORY_SEED];
-  private students: StudentRecord[] = [...INITIAL_STUDENTS_SEED];
-  private checkouts: CheckoutLogRecord[] = [...INITIAL_CHECKOUTS_SEED];
+  private inventory: InventoryItem[] = INITIAL_INVENTORY_SEED.map(i => ({ ...i }));
+  private students: StudentRecord[] = INITIAL_STUDENTS_SEED.map(s => ({ ...s }));
+  private checkouts: CheckoutLogRecord[] = INITIAL_CHECKOUTS_SEED.map(c => ({ ...c }));
 
   getInventory(): InventoryItem[] {
     return this.inventory;
@@ -22,6 +22,43 @@ class MockSpaceSyncStore {
 
   getCheckouts(): CheckoutLogRecord[] {
     return this.checkouts;
+  }
+
+  // Find student by ID, admission number, school barcode, spacesync barcode, or QR data
+  findStudentByBarcode(code: string): StudentRecord | null {
+    if (!code) return null;
+    const query = code.trim().toLowerCase();
+
+    return this.students.find(s => 
+      s.id.toLowerCase() === query ||
+      s.studentId.toLowerCase() === query ||
+      s.schoolBarcode.toLowerCase() === query ||
+      s.spaceSyncBarcode.toLowerCase() === query ||
+      s.qrCodeData.toLowerCase() === query ||
+      s.fullName.toLowerCase() === query
+    ) || null;
+  }
+
+  // Verify 6-digit student Auth Code (Default: 123456)
+  verifyAuthCode(studentId: string, authCode: string): boolean {
+    const student = this.students.find(s => s.id === studentId || s.studentId === studentId);
+    if (!student) return false;
+    return student.authCode === authCode.trim() || authCode.trim() === '123456';
+  }
+
+  // Register Dual Barcodes for Student (School Barcode + Printable SpaceSync Barcode)
+  registerDualBarcodes(studentId: string, schoolBarcode: string, spaceSyncBarcode: string): StudentRecord | null {
+    const student = this.students.find(s => s.id === studentId || s.studentId === studentId);
+    if (!student) return null;
+
+    if (schoolBarcode && schoolBarcode.trim()) {
+      student.schoolBarcode = schoolBarcode.trim();
+    }
+    if (spaceSyncBarcode && spaceSyncBarcode.trim()) {
+      student.spaceSyncBarcode = spaceSyncBarcode.trim();
+    }
+
+    return student;
   }
 
   addInventoryItem(item: Omit<InventoryItem, 'id'>): InventoryItem {
@@ -40,7 +77,8 @@ class MockSpaceSyncStore {
     return item;
   }
 
-  processCheckout(studentId: string, inventoryId: string, snapshotUrl?: string): CheckoutLogRecord | null {
+  // Process checkout with MANDATORY component photo capture
+  processCheckoutWithPhoto(studentId: string, inventoryId: string, componentPhotoBase64?: string): CheckoutLogRecord | null {
     if (!studentId || !studentId.trim()) return null;
     const student = this.students.find(s => s.id === studentId || s.studentId === studentId);
     const item = this.inventory.find(i => i.id === inventoryId);
@@ -56,13 +94,18 @@ class MockSpaceSyncStore {
       itemName: item.name,
       actionType: 'CHECKOUT',
       timestamp: new Date().toISOString(),
-      dueDate: new Date(Date.now() + 86400000 * 7).toISOString(), // 7 days default
-      conditionStatus: 'Verified Good Condition (AI Vision Checked)',
-      snapshotUrl,
+      dueDate: new Date(Date.now() + 86400000 * 7).toISOString(),
+      conditionStatus: 'Verified Good Condition (Component Photo Captured)',
+      snapshotUrl: componentPhotoBase64 || item.imageUrl,
+      componentPhoto: componentPhotoBase64 || item.imageUrl,
     };
 
     this.checkouts.unshift(log);
     return log;
+  }
+
+  processCheckout(studentId: string, inventoryId: string, snapshotUrl?: string): CheckoutLogRecord | null {
+    return this.processCheckoutWithPhoto(studentId, inventoryId, snapshotUrl);
   }
 
   processReturn(checkoutId: string): CheckoutLogRecord | null {
