@@ -75,6 +75,17 @@ class MockSpaceSyncStore {
     return student;
   }
 
+  // Reset Facial Recognition Setup Data
+  resetFacialRecognitionData(studentId: string): StudentRecord | null {
+    const student = this.students.find(s => s.id === studentId || s.studentId === studentId);
+    if (!student) return null;
+
+    student.facePhotos = [];
+    student.faceRegisteredAt = undefined;
+
+    return student;
+  }
+
   addInventoryItem(item: Omit<InventoryItem, 'id'>): InventoryItem {
     const newItem: InventoryItem = {
       ...item,

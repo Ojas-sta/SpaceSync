@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Navbar from '@/components/Navbar';
 import ReturnAuditCard from '@/components/ReturnAuditCard';
 import { mockStore } from '@/lib/supabase';
@@ -19,7 +19,10 @@ import {
   ShieldCheck, 
   Layers, 
   X,
-  Sparkles
+  Sparkles,
+  Camera,
+  RefreshCw,
+  User
 } from 'lucide-react';
 
 export default function AdminPage() {
@@ -32,6 +35,7 @@ export default function AdminPage() {
   const [inventoryList, setInventoryList] = useState<InventoryItem[]>([]);
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [checkoutLogs, setCheckoutLogs] = useState<CheckoutLogRecord[]>([]);
+  const [activeTab, setActiveTab] = useState<'AUDIT' | 'CATALOG' | 'FACIAL'>('AUDIT');
 
   // Add Item State
   const [showAddModal, setShowAddModal] = useState(false);
@@ -41,13 +45,20 @@ export default function AdminPage() {
   const [newItemQty, setNewItemQty] = useState(10);
   const [newItemVoltage, setNewItemVoltage] = useState('5V');
 
+  // Facial Recognition Re-Setup Modal State
+  const [selectedFacialStudent, setSelectedFacialStudent] = useState<StudentRecord | null>(null);
+  const [isCapturingFace, setIsCapturingFace] = useState(false);
+  const [faceAngleStep, setFaceAngleStep] = useState<1 | 2 | 3>(1);
+  const [capturedFacePhotos, setCapturedFacePhotos] = useState<string[]>([]);
+  const faceVideoRef = useRef<HTMLVideoElement | null>(null);
+
   useEffect(() => {
     refreshAdminData();
   }, []);
 
   const refreshAdminData = () => {
     setInventoryList([...mockStore.getInventory()]);
-    setStudents(mockStore.getStudents());
+    setStudents([...mockStore.getStudents()]);
     setCheckoutLogs([...mockStore.getCheckouts()]);
   };
 
@@ -61,6 +72,59 @@ export default function AdminPage() {
     } else {
       setPinError(true);
     }
+  };
+
+  // Facial Camera Stream
+  useEffect(() => {
+    let stream: MediaStream | null = null;
+    if (isCapturingFace) {
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } })
+        .then((s) => {
+          stream = s;
+          if (faceVideoRef.current) faceVideoRef.current.srcObject = s;
+        })
+        .catch((err) => console.warn('Admin facial camera error:', err));
+    }
+    return () => {
+      if (stream) stream.getTracks().forEach(t => t.stop());
+    };
+  }, [isCapturingFace]);
+
+  const handleSnapFaceAnglePhoto = () => {
+    if (faceVideoRef.current && selectedFacialStudent) {
+      const video = faceVideoRef.current;
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 480;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+
+        const updatedPhotos = [...capturedFacePhotos, dataUrl];
+        setCapturedFacePhotos(updatedPhotos);
+
+        if (faceAngleStep < 3) {
+          setFaceAngleStep((prev) => (prev + 1) as 1 | 2 | 3);
+        } else {
+          // Complete Facial Re-Setup!
+          mockStore.updateStudentFacialData(selectedFacialStudent.id, updatedPhotos[0], updatedPhotos);
+          refreshAdminData();
+          setIsCapturingFace(false);
+          setFeedbackMessage(`Facial Recognition Re-Setup Complete for ${selectedFacialStudent.fullName} (${selectedFacialStudent.studentId})!`);
+        }
+      }
+    }
+  };
+
+  const handleResetFacialData = (student: StudentRecord) => {
+    mockStore.resetFacialRecognitionData(student.id);
+    refreshAdminData();
+    setSelectedFacialStudent(student);
+    setFaceAngleStep(1);
+    setCapturedFacePhotos([]);
+    setIsCapturingFace(true);
+    setFeedbackMessage(`Reset facial data for ${student.fullName}. Ready for camera re-setup.`);
   };
 
   const handleEmergencyResetStock = () => {
@@ -119,7 +183,7 @@ export default function AdminPage() {
               <Wrench className="w-7 h-7 text-cyan-400" /> Lab Admin & Teacher Portal
             </h1>
             <p className="text-sm text-gray-400 mt-1">
-              Privileged system maintenance, stock overrides, roster management, and checkout logs.
+              Master issue & return photo logs, timestamp tracking, stock management, and facial recognition re-setup.
             </p>
           </div>
 
@@ -141,7 +205,7 @@ export default function AdminPage() {
             </div>
             <div>
               <h3 className="text-lg font-bold text-white">Teacher / Admin Security Gate</h3>
-              <p className="text-xs text-gray-400 mt-1">Enter Admin PIN to unlock management dashboard</p>
+              <p className="text-xs text-gray-400 mt-1">Enter Admin PIN to unlock master audit logs and facial re-setup</p>
             </div>
 
             <form onSubmit={handleUnlockAdmin} className="w-full flex flex-col gap-3">
@@ -176,11 +240,36 @@ export default function AdminPage() {
               </div>
             )}
 
-            {/* Quick Action Tools */}
+            {/* Admin Section Tabs */}
+            <div className="flex items-center gap-2 border-b border-white/10 pb-2 overflow-x-auto">
+              {[
+                { id: 'AUDIT', label: '1. Master Issue & Return Photo Audit Logs', icon: Clock },
+                { id: 'FACIAL', label: '2. Reset & Re-Setup Facial Recognition', icon: Camera },
+                { id: 'CATALOG', label: '3. Inventory & Stock Controls', icon: PackageSearch },
+              ].map((tab) => {
+                const Icon = tab.icon;
+                const isActive = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id as any)}
+                    className={`px-4 py-2.5 rounded-2xl text-xs font-bold flex items-center gap-2 transition-all whitespace-nowrap ${
+                      isActive
+                        ? 'bg-cyan-500 text-black shadow-glow'
+                        : 'bg-zinc-900/60 border border-white/10 text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" /> {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Quick Action Overrides */}
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               <button
                 onClick={() => setShowAddModal(true)}
-                className="p-5 rounded-3xl bg-zinc-950 border border-white/10 hover:border-cyan-400/50 text-left flex items-center gap-3 group transition-all"
+                className="p-4 rounded-2xl bg-zinc-950 border border-white/10 hover:border-cyan-400/50 text-left flex items-center gap-3 group transition-all"
               >
                 <div className="w-10 h-10 rounded-xl bg-cyan-500/10 text-cyan-400 flex items-center justify-center shrink-0">
                   <Plus className="w-5 h-5" />
@@ -193,7 +282,7 @@ export default function AdminPage() {
 
               <button
                 onClick={handleQuickRestock}
-                className="p-5 rounded-3xl bg-zinc-950 border border-white/10 hover:border-emerald-400/50 text-left flex items-center gap-3 group transition-all"
+                className="p-4 rounded-2xl bg-zinc-950 border border-white/10 hover:border-emerald-400/50 text-left flex items-center gap-3 group transition-all"
               >
                 <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center shrink-0">
                   <PlusCircle className="w-5 h-5" />
@@ -206,7 +295,7 @@ export default function AdminPage() {
 
               <button
                 onClick={handleEmergencyResetStock}
-                className="p-5 rounded-3xl bg-zinc-950 border border-white/10 hover:border-amber-400/50 text-left flex items-center gap-3 group transition-all"
+                className="p-4 rounded-2xl bg-zinc-950 border border-white/10 hover:border-amber-400/50 text-left flex items-center gap-3 group transition-all"
               >
                 <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center shrink-0">
                   <RotateCcw className="w-5 h-5" />
@@ -219,7 +308,7 @@ export default function AdminPage() {
 
               <button
                 onClick={handleClearCheckouts}
-                className="p-5 rounded-3xl bg-zinc-950 border border-white/10 hover:border-violet-400/50 text-left flex items-center gap-3 group transition-all"
+                className="p-4 rounded-2xl bg-zinc-950 border border-white/10 hover:border-violet-400/50 text-left flex items-center gap-3 group transition-all"
               >
                 <div className="w-10 h-10 rounded-xl bg-violet-500/10 text-violet-400 flex items-center justify-center shrink-0">
                   <CheckCircle2 className="w-5 h-5" />
@@ -231,125 +320,221 @@ export default function AdminPage() {
               </button>
             </div>
 
-            {/* Inventory Management Table */}
-            <div className="glass-panel p-6 rounded-3xl border border-white/10 flex flex-col gap-4">
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <PackageSearch className="w-5 h-5 text-cyan-400" /> Catalog Inventory Controls
-              </h3>
+            {/* Tab 1: Master Issue & Return Photo Audit Logs */}
+            {activeTab === 'AUDIT' && (
+              <div className="glass-panel p-6 sm:p-8 rounded-3xl border border-white/10 flex flex-col gap-6 animate-fadeIn">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-4">
+                  <div>
+                    <h3 className="text-base font-bold text-white flex items-center gap-2">
+                      <Clock className="w-5 h-5 text-cyan-400" /> Master Issue & Return Photo Verification Audit Ledger
+                    </h3>
+                    <p className="text-xs text-gray-400 mt-0.5">
+                      Descriptive side-by-side issue snapshots, return photos, exact timestamps, and borrower/returner identities.
+                    </p>
+                  </div>
+                  <span className="text-xs text-gray-400 font-mono">
+                    {checkoutLogs.filter(c => c.actionType === 'CHECKOUT').length} Active Loans • {checkoutLogs.filter(c => c.actionType === 'RETURN').length} Verified Returns
+                  </span>
+                </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-zinc-950 text-gray-400 uppercase tracking-wider text-[10px]">
-                    <tr>
-                      <th className="px-4 py-3">Component</th>
-                      <th className="px-4 py-3">SKU</th>
-                      <th className="px-4 py-3">Total Qty</th>
-                      <th className="px-4 py-3">Available Qty</th>
-                      <th className="px-4 py-3 text-right">Quick Adjust</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/5">
-                    {inventoryList.map((item) => (
-                      <tr key={item.id}>
-                        <td className="px-4 py-3 font-bold text-white">{item.name}</td>
-                        <td className="px-4 py-3 font-mono text-cyan-400">{item.sku}</td>
-                        <td className="px-4 py-3 text-gray-300">{item.totalQty}</td>
-                        <td className="px-4 py-3 font-bold text-emerald-400">{item.availableQty}</td>
-                        <td className="px-4 py-3 text-right">
-                          <div className="inline-flex gap-1">
-                            <button
-                              onClick={() => {
-                                mockStore.updateStock(item.id, -1);
-                                refreshAdminData();
-                              }}
-                              className="px-2 py-1 rounded bg-zinc-900 border border-white/10 hover:bg-white/10 text-xs font-bold"
-                            >
-                              -1
-                            </button>
-                            <button
-                              onClick={() => {
-                                mockStore.updateStock(item.id, +1);
-                                refreshAdminData();
-                              }}
-                              className="px-2 py-1 rounded bg-zinc-900 border border-white/10 hover:bg-white/10 text-xs font-bold"
-                            >
-                              +1
-                            </button>
+                <div className="flex flex-col gap-6">
+                  {checkoutLogs.length === 0 ? (
+                    <p className="text-xs text-gray-400 text-center py-4">No active or returned checkout logs recorded.</p>
+                  ) : (
+                    checkoutLogs.map((log) => {
+                      if (log.actionType === 'RETURN') {
+                        return <ReturnAuditCard key={log.id} log={log} />;
+                      }
+
+                      const isOverdue = new Date(log.dueDate) < new Date();
+
+                      return (
+                        <div
+                          key={log.id}
+                          className={`p-4 rounded-2xl border flex items-center justify-between transition-all ${
+                            isOverdue ? 'bg-amber-500/10 border-amber-500/30' : 'bg-zinc-900 border-cyan-500/20'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3">
+                            {(log.componentPhoto || log.snapshotUrl) && (
+                              <img src={log.componentPhoto || log.snapshotUrl} alt={log.itemName} className="w-14 h-14 rounded-xl object-cover border border-white/15" />
+                            )}
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="font-bold text-white text-sm">{log.itemName}</span>
+                                <span className={`text-[9px] uppercase px-2 py-0.5 rounded font-bold ${
+                                  isOverdue ? 'bg-amber-500/20 text-amber-400' : 'bg-cyan-500/20 text-cyan-400'
+                                }`}>
+                                  {isOverdue ? 'Overdue' : 'Active Checkout'}
+                                </span>
+                              </div>
+                              <p className="text-xs text-gray-300 mt-1">
+                                Issued By: <span className="text-white font-semibold">{log.studentName}</span>
+                              </p>
+                              <p className="text-[10px] text-gray-400 font-mono mt-0.5">
+                                Time Issued: {new Date(log.timestamp).toLocaleString()} • Due: {new Date(log.dueDate).toLocaleDateString()}
+                              </p>
+                            </div>
                           </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
 
-            {/* Full Lab-Wide System Checkout & Return Audit Stream */}
-            <div className="glass-panel p-6 rounded-3xl border border-white/10 flex flex-col gap-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-4">
-                <div>
+                          <span className="text-xs font-mono text-cyan-400 bg-zinc-950 px-3.5 py-1.5 rounded-xl border border-white/10">
+                            Active Loan
+                          </span>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Tab 2: Reset & Re-Setup Facial Recognition Data */}
+            {activeTab === 'FACIAL' && (
+              <div className="glass-panel p-6 sm:p-8 rounded-3xl border border-white/10 flex flex-col gap-6 animate-fadeIn">
+                <div className="border-b border-white/10 pb-4">
                   <h3 className="text-base font-bold text-white flex items-center gap-2">
-                    <Clock className="w-5 h-5 text-cyan-400" /> System-Wide Master Checkout & Return Photo Audit Stream
+                    <Camera className="w-5 h-5 text-cyan-400" /> Class IX A Facial Recognition Management & Re-Setup
                   </h3>
                   <p className="text-xs text-gray-400 mt-0.5">
-                    Lab-wide privileged audit log showing issue snapshots, return photos, borrower IDs, and return verifications for Class IX A.
+                    Reset student facial landmark embeddings and re-capture 3-angle camera training photos (Front, Left, Right).
                   </p>
                 </div>
-                <span className="text-xs text-gray-400 font-mono">
-                  {checkoutLogs.filter(c => c.actionType === 'CHECKOUT').length} Active Loans • {checkoutLogs.filter(c => c.actionType === 'RETURN').length} Verified Returns
-                </span>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {students.map((student) => (
+                    <div key={student.id} className="p-4 rounded-2xl bg-zinc-950 border border-white/10 flex flex-col justify-between gap-4">
+                      <div className="flex items-center gap-4">
+                        <img src={student.avatarUrl} alt={student.fullName} className="w-14 h-14 rounded-full object-cover border-2 border-cyan-400" />
+                        <div>
+                          <h4 className="font-bold text-white text-sm">{student.fullName}</h4>
+                          <p className="text-xs font-mono text-cyan-400">{student.studentId}</p>
+                          <p className="text-[10px] text-gray-400 mt-0.5">
+                            {student.facePhotos?.length || 1} Facial Angles Registered
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={() => handleResetFacialData(student)}
+                        className="w-full py-2 rounded-xl glass-button-primary text-xs font-bold flex items-center justify-center gap-2 shadow-glow"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" /> Reset & Re-Setup Facial Data
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Tab 3: Catalog Inventory Controls */}
+            {activeTab === 'CATALOG' && (
+              <div className="glass-panel p-6 rounded-3xl border border-white/10 flex flex-col gap-4 animate-fadeIn">
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <PackageSearch className="w-5 h-5 text-cyan-400" /> Catalog Inventory Controls
+                </h3>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-zinc-950 text-gray-400 uppercase tracking-wider text-[10px]">
+                      <tr>
+                        <th className="px-4 py-3">Component</th>
+                        <th className="px-4 py-3">SKU</th>
+                        <th className="px-4 py-3">Total Qty</th>
+                        <th className="px-4 py-3">Available Qty</th>
+                        <th className="px-4 py-3 text-right">Quick Adjust</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                      {inventoryList.map((item) => (
+                        <tr key={item.id}>
+                          <td className="px-4 py-3 font-bold text-white">{item.name}</td>
+                          <td className="px-4 py-3 font-mono text-cyan-400">{item.sku}</td>
+                          <td className="px-4 py-3 text-gray-300">{item.totalQty}</td>
+                          <td className="px-4 py-3 font-bold text-emerald-400">{item.availableQty}</td>
+                          <td className="px-4 py-3 text-right">
+                            <div className="inline-flex gap-1">
+                              <button
+                                onClick={() => {
+                                  mockStore.updateStock(item.id, -1);
+                                  refreshAdminData();
+                                }}
+                                className="px-2 py-1 rounded bg-zinc-900 border border-white/10 hover:bg-white/10 text-xs font-bold"
+                              >
+                                -1
+                              </button>
+                              <button
+                                onClick={() => {
+                                  mockStore.updateStock(item.id, +1);
+                                  refreshAdminData();
+                                }}
+                                className="px-2 py-1 rounded bg-zinc-900 border border-white/10 hover:bg-white/10 text-xs font-bold"
+                              >
+                                +1
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+          </div>
+        )}
+
+        {/* Facial Recognition Re-Setup Camera Modal */}
+        {selectedFacialStudent && isCapturingFace && (
+          <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-2xl flex items-center justify-center p-4">
+            <div className="glass-panel p-6 sm:p-8 rounded-3xl max-w-lg w-full border border-cyan-500/40 shadow-glass animate-scaleUp">
+              <div className="flex items-center justify-between border-b border-white/10 pb-4 mb-4">
+                <div>
+                  <h3 className="text-base font-bold text-white flex items-center gap-2">
+                    <Camera className="w-5 h-5 text-cyan-400" /> Re-Setup Facial Recognition Data
+                  </h3>
+                  <p className="text-xs text-cyan-400 font-mono mt-0.5">{selectedFacialStudent.fullName} ({selectedFacialStudent.studentId})</p>
+                </div>
+                <button onClick={() => setIsCapturingFace(false)} className="text-gray-400 hover:text-white">
+                  ✕
+                </button>
               </div>
 
-              <div className="flex flex-col gap-6">
-                {checkoutLogs.length === 0 ? (
-                  <p className="text-xs text-gray-400 text-center py-4">No active or returned checkout logs found.</p>
-                ) : (
-                  checkoutLogs.map((log) => {
-                    if (log.actionType === 'RETURN') {
-                      return <ReturnAuditCard key={log.id} log={log} />;
-                    }
+              <div className="flex flex-col gap-4 text-xs">
+                <div className="grid grid-cols-3 gap-2">
+                  <div className={`p-2.5 rounded-xl border text-center transition-all ${
+                    faceAngleStep === 1 ? 'bg-cyan-500/20 border-cyan-400 text-white shadow-glow' : capturedFacePhotos[0] ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-zinc-950 border-white/10 text-gray-500'
+                  }`}>
+                    <p className="font-bold text-[11px]">Angle 1</p>
+                    <p className="text-[9px]">Front View</p>
+                  </div>
+                  <div className={`p-2.5 rounded-xl border text-center transition-all ${
+                    faceAngleStep === 2 ? 'bg-cyan-500/20 border-cyan-400 text-white shadow-glow' : capturedFacePhotos[1] ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-zinc-950 border-white/10 text-gray-500'
+                  }`}>
+                    <p className="font-bold text-[11px]">Angle 2</p>
+                    <p className="text-[9px]">Left Profile</p>
+                  </div>
+                  <div className={`p-2.5 rounded-xl border text-center transition-all ${
+                    faceAngleStep === 3 ? 'bg-cyan-500/20 border-cyan-400 text-white shadow-glow' : capturedFacePhotos[2] ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-zinc-950 border-white/10 text-gray-500'
+                  }`}>
+                    <p className="font-bold text-[11px]">Angle 3</p>
+                    <p className="text-[9px]">Right Profile</p>
+                  </div>
+                </div>
 
-                    const isOverdue = new Date(log.dueDate) < new Date();
-
-                    return (
-                      <div
-                        key={log.id}
-                        className={`p-4 rounded-2xl border flex items-center justify-between transition-all ${
-                          isOverdue ? 'bg-amber-500/10 border-amber-500/30' : 'bg-zinc-900 border-cyan-500/20'
-                        }`}
-                      >
-                        <div className="flex items-center gap-3">
-                          {(log.componentPhoto || log.snapshotUrl) && (
-                            <img src={log.componentPhoto || log.snapshotUrl} alt={log.itemName} className="w-14 h-14 rounded-xl object-cover border border-white/15" />
-                          )}
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="font-bold text-white text-sm">{log.itemName}</span>
-                              <span className={`text-[9px] uppercase px-2 py-0.5 rounded font-bold ${
-                                isOverdue ? 'bg-amber-500/20 text-amber-400' : 'bg-cyan-500/20 text-cyan-400'
-                              }`}>
-                                {isOverdue ? 'Overdue' : 'Active Checkout'}
-                              </span>
-                            </div>
-                            <p className="text-xs text-gray-300 mt-1">
-                              Borrower: <span className="text-white font-semibold">{log.studentName}</span>
-                            </p>
-                            <p className="text-[10px] text-gray-400 font-mono mt-0.5">
-                              Issued: {new Date(log.timestamp).toLocaleString()} • Due: {new Date(log.dueDate).toLocaleDateString()}
-                            </p>
-                          </div>
-                        </div>
-
-                        <span className="text-xs font-mono text-cyan-400 bg-zinc-950 px-3 py-1.5 rounded-xl border border-white/10">
-                          Active Loan
-                        </span>
-                      </div>
-                    );
-                  })
-                )}
+                <div className="p-4 rounded-2xl bg-black border border-dashed border-cyan-500/40 flex flex-col items-center justify-center gap-3 text-center">
+                  <div className="flex flex-col items-center gap-3 w-full">
+                    <video ref={faceVideoRef} autoPlay playsInline muted className="w-full h-56 rounded-2xl object-cover border border-cyan-400" />
+                    <button
+                      onClick={handleSnapFaceAnglePhoto}
+                      className="glass-button-primary px-6 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-glow"
+                    >
+                      <Camera className="w-4 h-4" /> Snap Angle {faceAngleStep}: {faceAngleStep === 1 ? 'Front Face' : faceAngleStep === 2 ? 'Left Profile' : 'Right Profile'}
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
-
           </div>
         )}
 

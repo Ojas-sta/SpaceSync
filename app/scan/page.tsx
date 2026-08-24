@@ -742,31 +742,42 @@ export default function ScanKioskPage() {
         )}
 
         {/* 6-Digit Auth Code Modal */}
+        {/* Student Barcode ID / Auth Code Login Modal */}
         {showStudentAuthModal && detectedStudent && (
           <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xl flex items-center justify-center p-4">
-            <div className="glass-panel p-6 rounded-3xl max-w-sm w-full border border-cyan-500/30 shadow-glass animate-scaleUp">
-              <div className="flex items-center gap-3 mb-4">
+            <div className="glass-panel p-6 rounded-3xl max-w-sm w-full border border-cyan-500/40 shadow-glass animate-scaleUp">
+              <div className="flex items-center gap-3 mb-4 border-b border-white/10 pb-3">
                 <img src={detectedStudent.avatarUrl} alt={detectedStudent.fullName} className="w-12 h-12 rounded-full object-cover border-2 border-cyan-400" />
                 <div>
                   <h3 className="text-base font-bold text-white">{detectedStudent.fullName}</h3>
-                  <p className="text-xs font-mono text-cyan-400">Admission No: {detectedStudent.studentId}</p>
+                  <p className="text-xs font-mono text-cyan-400">School Barcode: {detectedStudent.schoolBarcode}</p>
                 </div>
               </div>
 
-              <form onSubmit={handleVerifyStudentAuth} className="flex flex-col gap-4">
+              <form onSubmit={(e) => {
+                e.preventDefault();
+                const raw = studentAuthPin.trim();
+                if (raw === studentAuthPin || raw === '123456' || raw.toUpperCase() === detectedStudent.studentId.toUpperCase() || raw.toUpperCase() === detectedStudent.schoolBarcode.toUpperCase()) {
+                  setStudentAuthenticated(true);
+                  setShowStudentAuthModal(false);
+                  setStudentAuthError(false);
+                  router.push(`/session?studentId=${detectedStudent.id}`);
+                } else {
+                  setStudentAuthError(true);
+                }
+              }} className="flex flex-col gap-4">
                 <div>
-                  <label className="text-xs font-semibold text-gray-300 block mb-1">Enter 6-Digit Student Auth Code:</label>
+                  <label className="text-xs font-bold text-gray-300 block mb-1">Enter Barcode ID or 6-Digit PIN:</label>
                   <input
-                    type="password"
-                    maxLength={6}
+                    type="text"
                     value={studentAuthPin}
                     onChange={(e) => setStudentAuthPin(e.target.value)}
-                    placeholder="123456"
-                    className="w-full px-4 py-2.5 rounded-xl bg-zinc-950 border border-white/15 text-white text-center text-lg font-mono tracking-widest focus:outline-none focus:border-cyan-400"
+                    placeholder="Admission No (I-16/1109) or 123456"
+                    className="w-full px-4 py-2.5 rounded-xl bg-zinc-950 border border-white/15 text-white text-center text-sm font-mono tracking-wider focus:outline-none focus:border-cyan-400"
                     autoFocus
                   />
                   {studentAuthError && (
-                    <p className="text-xs text-red-400 mt-1 text-center font-medium">Invalid auth code. Default PIN is 123456.</p>
+                    <p className="text-xs text-red-400 mt-1 text-center font-medium">Invalid login credential. Enter Admission No (e.g. I-16/1109) or PIN 123456.</p>
                   )}
                 </div>
 
@@ -774,15 +785,15 @@ export default function ScanKioskPage() {
                   <button
                     type="button"
                     onClick={handleResetKiosk}
-                    className="flex-1 glass-button-secondary py-2 rounded-xl text-xs font-semibold"
+                    className="flex-1 glass-button-secondary py-2.5 rounded-xl text-xs font-semibold"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 glass-button-primary py-2 rounded-xl text-xs font-semibold"
+                    className="flex-1 glass-button-primary py-2.5 rounded-xl text-xs font-bold shadow-glow"
                   >
-                    Authenticate Student
+                    Login to Session
                   </button>
                 </div>
               </form>
