@@ -41,6 +41,7 @@ class MockSpaceSyncStore {
   }
 
   processCheckout(studentId: string, inventoryId: string, snapshotUrl?: string): CheckoutLogRecord | null {
+    if (!studentId || !studentId.trim()) return null;
     const student = this.students.find(s => s.id === studentId || s.studentId === studentId);
     const item = this.inventory.find(i => i.id === inventoryId);
     if (!item || item.availableQty <= 0) return null;
@@ -48,7 +49,7 @@ class MockSpaceSyncStore {
     item.availableQty -= 1;
 
     const log: CheckoutLogRecord = {
-      id: `chk-${Date.now()}`,
+      id: `chk-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       studentId: student ? student.id : studentId,
       studentName: student ? student.fullName : 'Guest Student',
       inventoryId: item.id,
@@ -75,6 +76,38 @@ class MockSpaceSyncStore {
 
     log.actionType = 'RETURN';
     return log;
+  }
+
+  resetToInitialSeed(): void {
+    this.inventory = INITIAL_INVENTORY_SEED.map(item => ({ ...item }));
+    this.students = INITIAL_STUDENTS_SEED.map(s => ({ ...s }));
+    this.checkouts = INITIAL_CHECKOUTS_SEED.map(c => ({ ...c }));
+  }
+
+  emergencyResetStock(): void {
+    this.inventory = INITIAL_INVENTORY_SEED.map(item => ({ ...item }));
+  }
+
+  quickRestockAll(amount: number = 5): void {
+    this.inventory.forEach(item => {
+      item.totalQty += amount;
+      item.availableQty += amount;
+    });
+  }
+
+  clearActiveCheckouts(): number {
+    let clearedCount = 0;
+    this.checkouts.forEach(log => {
+      if (log.actionType === 'CHECKOUT') {
+        log.actionType = 'RETURN';
+        const item = this.inventory.find(i => i.id === log.inventoryId);
+        if (item) {
+          item.availableQty = Math.min(item.totalQty, item.availableQty + 1);
+        }
+        clearedCount++;
+      }
+    });
+    return clearedCount;
   }
 }
 

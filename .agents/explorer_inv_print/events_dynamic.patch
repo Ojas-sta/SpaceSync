@@ -1,0 +1,10 @@
+--- app/api/events/route.ts
++++ app/api/events/route.ts
+@@ -1,5 +1,7 @@
+ import { NextResponse } from 'next/server';
+ 
++export const dynamic = 'force-dynamic';
++
+ export async function GET() {
+   const encoder = new TextEncoder();
+ 

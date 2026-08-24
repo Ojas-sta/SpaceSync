@@ -47,7 +47,7 @@ export default function InventoryPage() {
     setCheckoutLogs([...mockStore.getCheckouts()]);
 
     // Connect to Server-Sent Events SSE route
-    const eventSource = new EventSource('/app/api/events');
+    const eventSource = new EventSource('/api/events');
     eventSource.onmessage = (event) => {
       // Re-sync store state
       setInventoryList([...mockStore.getInventory()]);
@@ -209,7 +209,7 @@ export default function InventoryPage() {
 
           {/* Category Tabs */}
           <div className="flex items-center gap-1 overflow-x-auto w-full md:w-auto pb-1 md:pb-0">
-            {['ALL', 'MICROCONTROLLER', 'SENSOR', 'ACTUATOR'].map((cat) => (
+            {['ALL', 'MICROCONTROLLER', 'SENSOR', 'ACTUATOR', 'POWER'].map((cat) => (
               <button
                 key={cat}
                 onClick={() => setCategoryFilter(cat)}
