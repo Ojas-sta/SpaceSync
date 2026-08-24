@@ -27,7 +27,11 @@ import {
   X
 } from 'lucide-react';
 
+import { useRouter } from 'next/navigation';
+
 export default function ScanKioskPage() {
+  const router = useRouter();
+
   // Scanner Mode State
   const [scanMode, setScanMode] = useState<'face' | 'barcode'>('face');
   const [isScanning, setIsScanning] = useState(true);
@@ -152,7 +156,7 @@ export default function ScanKioskPage() {
     setStudentAuthenticated(false);
   };
 
-  // Verify 6-digit student auth code
+  // Verify 6-digit student auth code -> Redirects to Dedicated Session Webpage
   const handleVerifyStudentAuth = (e: React.FormEvent) => {
     e.preventDefault();
     if (!detectedStudent) return;
@@ -162,6 +166,7 @@ export default function ScanKioskPage() {
       setStudentAuthenticated(true);
       setShowStudentAuthModal(false);
       setStudentAuthError(false);
+      router.push(`/session?studentId=${detectedStudent.id}`);
     } else {
       setStudentAuthError(true);
     }
@@ -685,6 +690,56 @@ export default function ScanKioskPage() {
             </div>
           </div>
         </div>
+
+        {/* Admin PIN Unlock Modal */}
+        {showPinModal && (
+          <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xl flex items-center justify-center p-4">
+            <div className="glass-panel p-6 rounded-3xl max-w-sm w-full border border-amber-500/40 shadow-glass animate-scaleUp">
+              <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <Lock className="w-5 h-5 text-amber-400" /> Admin / Teacher Security Override
+                </h3>
+                <button onClick={() => setShowPinModal(false)} className="text-gray-400 hover:text-white">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleUnlockAdmin} className="flex flex-col gap-4">
+                <div>
+                  <label className="text-xs font-semibold text-gray-300 block mb-1">Enter Admin PIN (Default: 8888):</label>
+                  <input
+                    type="password"
+                    maxLength={4}
+                    value={pinInput}
+                    onChange={(e) => setPinInput(e.target.value)}
+                    placeholder="8888"
+                    className="w-full px-4 py-2.5 rounded-xl bg-zinc-950 border border-white/15 text-white text-center text-lg font-mono tracking-widest focus:outline-none focus:border-amber-400"
+                    autoFocus
+                  />
+                  {pinError && (
+                    <p className="text-xs text-red-400 mt-1 text-center font-medium">Invalid PIN. Default PIN is 8888.</p>
+                  )}
+                </div>
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowPinModal(false)}
+                    className="flex-1 glass-button-secondary py-2 rounded-xl text-xs font-semibold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="flex-1 glass-button-primary py-2 rounded-xl text-xs font-semibold shadow-glow"
+                  >
+                    Unlock Admin
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
 
         {/* 6-Digit Auth Code Modal */}
         {showStudentAuthModal && detectedStudent && (

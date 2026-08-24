@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Camera, Terminal, QrCode, PackageSearch, Barcode, Cpu } from 'lucide-react';
+import { Camera, Terminal, QrCode, PackageSearch, Barcode, Cpu, Wrench } from 'lucide-react';
 
 export default function Navbar() {
   const pathname = usePathname();
@@ -14,6 +14,7 @@ export default function Navbar() {
     { name: 'Register Barcodes', href: '/register-barcode', icon: QrCode },
     { name: 'Lab Inventory', href: '/inventory', icon: PackageSearch },
     { name: 'ID Print Station', href: '/print-barcode', icon: Barcode },
+    { name: 'Admin Portal', href: '/admin', icon: Wrench },
   ];
 
   return (
@@ -54,7 +55,7 @@ export default function Navbar() {
                 }`}
               >
                 <Icon className={`w-4 h-4 ${isActive ? 'text-cyan-400' : 'text-gray-400'}`} />
-                <span className="hidden md:inline">{item.name}</span>
+                <span className="hidden lg:inline">{item.name}</span>
               </Link>
             );
           })}
