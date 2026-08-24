@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Navbar from '@/components/Navbar';
+import ReturnAuditCard from '@/components/ReturnAuditCard';
 import { mockStore } from '@/lib/supabase';
 import { InventoryItem, StudentRecord, CheckoutLogRecord } from '@/lib/seed-data';
 import { 
@@ -280,6 +281,72 @@ export default function AdminPage() {
                     ))}
                   </tbody>
                 </table>
+              </div>
+            </div>
+
+            {/* Full Lab-Wide System Checkout & Return Audit Stream */}
+            <div className="glass-panel p-6 rounded-3xl border border-white/10 flex flex-col gap-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-4">
+                <div>
+                  <h3 className="text-base font-bold text-white flex items-center gap-2">
+                    <Clock className="w-5 h-5 text-cyan-400" /> System-Wide Master Checkout & Return Photo Audit Stream
+                  </h3>
+                  <p className="text-xs text-gray-400 mt-0.5">
+                    Lab-wide privileged audit log showing issue snapshots, return photos, borrower IDs, and return verifications for Class IX A.
+                  </p>
+                </div>
+                <span className="text-xs text-gray-400 font-mono">
+                  {checkoutLogs.filter(c => c.actionType === 'CHECKOUT').length} Active Loans • {checkoutLogs.filter(c => c.actionType === 'RETURN').length} Verified Returns
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-6">
+                {checkoutLogs.length === 0 ? (
+                  <p className="text-xs text-gray-400 text-center py-4">No active or returned checkout logs found.</p>
+                ) : (
+                  checkoutLogs.map((log) => {
+                    if (log.actionType === 'RETURN') {
+                      return <ReturnAuditCard key={log.id} log={log} />;
+                    }
+
+                    const isOverdue = new Date(log.dueDate) < new Date();
+
+                    return (
+                      <div
+                        key={log.id}
+                        className={`p-4 rounded-2xl border flex items-center justify-between transition-all ${
+                          isOverdue ? 'bg-amber-500/10 border-amber-500/30' : 'bg-zinc-900 border-cyan-500/20'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3">
+                          {(log.componentPhoto || log.snapshotUrl) && (
+                            <img src={log.componentPhoto || log.snapshotUrl} alt={log.itemName} className="w-14 h-14 rounded-xl object-cover border border-white/15" />
+                          )}
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-white text-sm">{log.itemName}</span>
+                              <span className={`text-[9px] uppercase px-2 py-0.5 rounded font-bold ${
+                                isOverdue ? 'bg-amber-500/20 text-amber-400' : 'bg-cyan-500/20 text-cyan-400'
+                              }`}>
+                                {isOverdue ? 'Overdue' : 'Active Checkout'}
+                              </span>
+                            </div>
+                            <p className="text-xs text-gray-300 mt-1">
+                              Borrower: <span className="text-white font-semibold">{log.studentName}</span>
+                            </p>
+                            <p className="text-[10px] text-gray-400 font-mono mt-0.5">
+                              Issued: {new Date(log.timestamp).toLocaleString()} • Due: {new Date(log.dueDate).toLocaleDateString()}
+                            </p>
+                          </div>
+                        </div>
+
+                        <span className="text-xs font-mono text-cyan-400 bg-zinc-950 px-3 py-1.5 rounded-xl border border-white/10">
+                          Active Loan
+                        </span>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </div>
 
