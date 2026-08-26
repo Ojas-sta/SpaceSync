@@ -1,282 +1,264 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
-import Navbar from '@/components/Navbar';
-import { mockStore } from '@/lib/supabase';
-import { StudentRecord } from '@/lib/seed-data';
-import { 
-  Barcode as BarcodeIcon, 
-  Printer, 
-  User, 
-  QrCode, 
-  Sparkles, 
-  Check, 
-  Download, 
-  CreditCard,
-  Layers,
-  Sliders,
-  RefreshCw
-} from 'lucide-react';
-import JsBarcode from 'jsbarcode';
-import { QRCodeSVG } from 'qrcode.react';
+/**
+ * /print-barcode — ISO/IEC 7810 ID-1 Barcode Print Station.
+ *
+ * Renders physical 85.60 mm × 53.98 mm kiosk cards (exact ID-1 ratio) per
+ * Class IX A student: portrait photo, admission number, dual Code128
+ * barcodes (SCH- school + SPSK- SpaceSync) via JSBarcode canvas and an
+ * identity QR SVG via qrcode.react. Browser print outputs one card per
+ * sheet at true millimetre scale.
+ */
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import JsBarcode from "jsbarcode";
+import { QRCodeSVG } from "qrcode.react";
+import { CheckCircle2, Printer, ScanBarcode, Users } from "lucide-react";
+import type { StudentRecord } from "@/lib/types";
+import { loadStudents } from "@/lib/client-store";
+
+function BarcodeCanvas(props: { value: string; ariaLabel: string; height?: number }) {
+  const { value, ariaLabel, height = 40 } = props;
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    if (!value.trim()) return;
+    try {
+      JsBarcode(canvas, value, {
+        format: "CODE128",
+        width: 1.1,
+        height,
+        displayValue: false,
+        background: "#ffffff",
+        lineColor: "#0b0b0f",
+        margin: 0,
+      });
+    } catch {
+      /* invalid CODE128 payload — leave canvas blank */
+    }
+  }, [value, height]);
+
+  return <canvas ref={canvasRef} aria-label={ariaLabel} className="block h-auto w-full" />;
+}
+
+/* ------------------------------------------------------------------ */
+/* ISO/IEC 7810 ID-1 card — 85.60 mm × 53.98 mm                        */
+/* ------------------------------------------------------------------ */
+
+const CARD_PRINT_CSS = `
+@media print {
+  body * { visibility: hidden !important; }
+  .id1-print-root, .id1-print-root * { visibility: visible !important; }
+  .id1-print-root {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8mm;
+    align-content: flex-start;
+    padding: 10mm;
+    background: #ffffff;
+  }
+}
+`;
+
+function IdCard({ student }: { student: StudentRecord }) {
+  return (
+    <article
+      className="id1-card relative flex shrink-0 items-stretch gap-[2.5mm] overflow-hidden rounded-[3.18mm] bg-white p-[3mm] text-black shadow-[0_10px_40px_rgba(0,0,0,0.55)]"
+      style={{ width: "85.6mm", height: "53.98mm" }}
+      aria-label={`ID-1 kiosk card for ${student.fullName}`}
+    >
+      {/* Photo column */}
+      <div className="flex flex-col justify-between" style={{ width: "21mm" }}>
+        <div
+          className="overflow-hidden rounded-[1.5mm] border border-black/15 bg-neutral-200"
+          style={{ height: "27mm", width: "21mm" }}
+        >
+          {student.facePhotos[0] ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={student.facePhotos[0]}
+              alt={`${student.fullName} portrait`}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <span className="flex h-full w-full items-center justify-center text-lg font-bold text-neutral-400">
+              {student.fullName.slice(0, 1)}
+            </span>
+          )}
+        </div>
+        <p className="text-center text-[6pt] font-semibold uppercase tracking-wide text-neutral-500">
+          Class IX A
+        </p>
+      </div>
+
+      {/* Identity + barcodes column */}
+      <div className="flex min-w-0 flex-1 flex-col justify-between">
+        <header className="flex items-start justify-between gap-[2mm]">
+          <div className="min-w-0">
+            <p className="truncate text-[8.5pt] font-extrabold uppercase leading-tight tracking-tight">
+              {student.fullName}
+            </p>
+            <p className="text-[6.5pt] font-semibold text-neutral-600">
+              Admission No {student.studentId}
+            </p>
+            <p className="text-[5.5pt] text-neutral-500">SpaceSync Autonomous STEM Lab</p>
+          </div>
+          <div className="shrink-0 rounded-[1mm] bg-white p-[0.6mm] ring-1 ring-black/10">
+            <QRCodeSVG value={student.qrCodeData || student.studentId} size={52} level="M" />
+          </div>
+        </header>
+
+        <div className="space-y-[1mm] rounded-[1.5mm] bg-neutral-50 p-[1.2mm] ring-1 ring-black/10">
+          <figure className="flex items-center gap-[1.5mm]">
+            <BarcodeCanvas value={student.schoolBarcode} ariaLabel="School barcode" height={30} />
+          </figure>
+          <figure className="flex items-center gap-[1.5mm]">
+            <BarcodeCanvas value={student.spaceSyncBarcode} ariaLabel="SpaceSync barcode" height={30} />
+          </figure>
+          <figcaption className="flex justify-between text-[5.5pt] font-bold tracking-wider text-neutral-700">
+            <span>{student.schoolBarcode}</span>
+            <span>{student.spaceSyncBarcode}</span>
+          </figcaption>
+        </div>
+
+        <footer className="flex items-center justify-between text-[5pt] font-medium uppercase text-neutral-400">
+          <span>SCH Code128 · SPSK Code128 · QR ISO 18004</span>
+          <span>STEM Kiosk ID</span>
+        </footer>
+      </div>
+    </article>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Page                                                                */
+/* ------------------------------------------------------------------ */
 
 export default function PrintBarcodePage() {
-  const students = mockStore.getStudents();
-  const [selectedStudent, setSelectedStudent] = useState<StudentRecord>(students[0]);
-  const [barcodeType, setBarcodeType] = useState<'CODE128' | 'QR' | 'DUAL'>('DUAL');
-  const [cardBgColor, setCardBgColor] = useState<'DARK' | 'LIGHT'>('DARK');
+  const [students, setStudents] = useState<StudentRecord[]>([]);
+  const [selectedId, setSelectedId] = useState<string>("");
+  const [batchMode, setBatchMode] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
 
-  const barcodeRef = useRef<SVGSVGElement | null>(null);
-  const printAreaRef = useRef<HTMLDivElement | null>(null);
-
-  // Render JsBarcode whenever selected student or type changes
   useEffect(() => {
-    if (barcodeRef.current && (barcodeType === 'CODE128' || barcodeType === 'DUAL')) {
-      try {
-        JsBarcode(barcodeRef.current, selectedStudent.qrCodeData, {
-          format: 'CODE128',
-          width: 1.8,
-          height: 48,
-          displayValue: true,
-          font: 'monospace',
-          fontSize: 11,
-          margin: 6,
-          lineColor: cardBgColor === 'DARK' ? '#FFFFFF' : '#0A0F1D',
-          background: cardBgColor === 'DARK' ? '#111827' : '#FFFFFF',
-        });
-      } catch (err) {
-        console.warn('Barcode rendering error:', err);
-      }
-    }
-  }, [selectedStudent, barcodeType, cardBgColor]);
+    const roster = loadStudents();
+    setStudents(roster);
+    if (roster.length > 0) setSelectedId(roster[0].id);
+  }, []);
 
-  // Handle High-DPI Browser Print
-  const handlePrintCard = () => {
-    window.print();
-  };
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 3600);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const student = students.find((s) => s.id === selectedId) ?? null;
+  const cards = batchMode ? students : student ? [student] : [];
 
   return (
-    <div className="min-h-screen bg-space-950 text-gray-100 flex flex-col">
-      <Navbar />
+    <main className="relative mx-auto min-h-screen max-w-6xl px-4 py-8 sm:px-6">
+      <style>{CARD_PRINT_CSS}</style>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col gap-8">
-        
-        {/* Header Section */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 glass-panel p-6 rounded-2xl">
-          <div>
-            <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2.5">
-              <BarcodeIcon className="w-7 h-7 text-cyan-400" /> Student ID Barcode Print Station
-            </h1>
-            <p className="text-sm text-gray-400 mt-1">
-              Generate scannable Code 128 & QR code badges formatted to ISO/IEC 7810 ID-1 standard PVC card backing specs (85.6mm × 53.98mm).
-            </p>
-          </div>
+      <header className="mb-8">
+        <Link
+          href="/"
+          className="mb-2 inline-flex items-center gap-1.5 text-xs text-white/50 transition hover:text-cyan-200"
+        >
+          ← Kiosk Home
+        </Link>
+        <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+          <Printer className="h-7 w-7 text-cyan-300" /> ID-1 Barcode Print Station
+        </h1>
+        <p className="mt-1 text-sm text-white/50">
+          ISO/IEC 7810 ID-1 · 85.60 mm × 53.98 mm · Code128 + QR + portrait + admission number
+        </p>
+      </header>
 
+      {/* Controls ----------------------------------------------------------- */}
+      <section className="glass-card mb-6 p-5">
+        <h2 className="mb-3 flex items-center gap-2 text-xs font-medium uppercase tracking-widest text-white/40">
+          <Users className="h-3.5 w-3.5" /> Card Queue — Class IX A
+        </h2>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {students.map((rosterStudent) => (
+            <button
+              key={rosterStudent.id}
+              type="button"
+              onClick={() => {
+                setSelectedId(rosterStudent.id);
+                setBatchMode(false);
+              }}
+              className={`glass-card p-3 text-left transition hover:-translate-y-0.5 ${
+                !batchMode && selectedId === rosterStudent.id ? "ring-1 ring-cyan-400/60" : ""
+              }`}
+            >
+              <p className="truncate text-xs font-semibold text-white">{rosterStudent.fullName}</p>
+              <p className="text-[11px] text-white/40">{rosterStudent.studentId}</p>
+            </button>
+          ))}
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-white/70">
+            <input
+              type="checkbox"
+              checked={batchMode}
+              onChange={(event) => setBatchMode(event.target.checked)}
+              className="accent-cyan-400"
+            />
+            Batch mode — print all 6 roster cards
+          </label>
           <button
-            onClick={handlePrintCard}
-            className="glass-button-primary px-5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-glow"
+            type="button"
+            onClick={() => {
+              setToast("Sending card(s) to the printer at true ID-1 millimetre scale…");
+              window.setTimeout(() => window.print(), 350);
+            }}
+            disabled={cards.length === 0}
+            className="glow-cyan ml-auto inline-flex items-center gap-2 rounded-xl border border-cyan-400/40 bg-cyan-400/15 px-5 py-2.5 text-sm font-semibold text-cyan-100 transition hover:bg-cyan-400/25 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            <Printer className="w-4 h-4" /> Print ID Card Backing
+            <Printer className="h-4 w-4" /> Print {batchMode ? "All Cards" : "Card"}
           </button>
         </div>
+      </section>
 
-        {/* Workspace: Left Student & Card Controls, Right PVC Live Preview */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          
-          {/* Controls Column (5 cols) */}
-          <div className="lg:col-span-5 flex flex-col gap-6">
-            
-            {/* Student Selection */}
-            <div className="glass-panel p-6 rounded-3xl flex flex-col gap-4">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <User className="w-4 h-4 text-cyan-400" /> Select Student (Class 8A)
-              </h3>
-
-              <div className="grid grid-cols-1 gap-2">
-                {students.map((student) => (
-                  <button
-                    key={student.id}
-                    onClick={() => setSelectedStudent(student)}
-                    className={`p-3 rounded-xl border flex items-center justify-between transition-all ${
-                      selectedStudent.id === student.id
-                        ? 'bg-cyan-500/20 border-cyan-400 text-white shadow-glow'
-                        : 'bg-space-900/60 border-white/10 hover:border-white/20 text-gray-300'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <img src={student.avatarUrl} alt={student.fullName} className="w-9 h-9 rounded-full object-cover border border-white/20" />
-                      <div className="text-left">
-                        <p className="text-xs font-bold text-white">{student.fullName}</p>
-                        <p className="text-[10px] text-gray-400 font-mono">{student.studentId} • {student.className}</p>
-                      </div>
-                    </div>
-                    {selectedStudent.id === student.id && (
-                      <Check className="w-4 h-4 text-cyan-400" />
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Barcode & Print Layout Options */}
-            <div className="glass-panel p-6 rounded-3xl flex flex-col gap-4">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <Sliders className="w-4 h-4 text-cyan-400" /> Card Backing Print Settings
-              </h3>
-
-              <div className="flex flex-col gap-3 text-xs">
-                <div>
-                  <label className="text-gray-400 font-semibold block mb-1.5">Barcode Format:</label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {[
-                      { id: 'DUAL', label: 'Dual Mode' },
-                      { id: 'CODE128', label: 'Code 128' },
-                      { id: 'QR', label: 'QR Matrix' },
-                    ].map((mode) => (
-                      <button
-                        key={mode.id}
-                        onClick={() => setBarcodeType(mode.id as any)}
-                        className={`py-2 px-3 rounded-xl font-semibold border transition-all ${
-                          barcodeType === mode.id
-                            ? 'bg-cyan-500 text-space-950 border-cyan-400 shadow-glow'
-                            : 'bg-space-900 border-white/10 text-gray-300 hover:text-white'
-                        }`}
-                      >
-                        {mode.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-gray-400 font-semibold block mb-1.5">Card Theme:</label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      onClick={() => setCardBgColor('DARK')}
-                      className={`py-2 px-3 rounded-xl font-semibold border transition-all ${
-                        cardBgColor === 'DARK'
-                          ? 'bg-space-900 border-cyan-400 text-cyan-300 shadow-glow'
-                          : 'bg-space-950 border-white/10 text-gray-400'
-                      }`}
-                    >
-                      Deep Space Dark
-                    </button>
-                    <button
-                      onClick={() => setCardBgColor('LIGHT')}
-                      className={`py-2 px-3 rounded-xl font-semibold border transition-all ${
-                        cardBgColor === 'LIGHT'
-                          ? 'bg-white text-space-950 border-white shadow-glow'
-                          : 'bg-space-900 border-white/10 text-gray-400'
-                      }`}
-                    >
-                      Studio Light PVC
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-          </div>
-
-          {/* PVC Card Live Print Preview Display (7 cols) */}
-          <div className="lg:col-span-7 flex flex-col items-center justify-start gap-4">
-            
-            <div className="w-full flex items-center justify-between text-xs text-gray-400 px-1">
-              <span className="flex items-center gap-1.5 font-semibold text-cyan-400">
-                <CreditCard className="w-4 h-4" /> ISO/IEC 7810 CR80 Print Canvas
-              </span>
-              <span className="font-mono text-[11px] bg-space-900 px-2 py-0.5 rounded border border-white/10">
-                85.60 mm × 53.98 mm (3.375" × 2.125")
-              </span>
-            </div>
-
-            {/* Printable ID Card Container */}
-            <div
-              ref={printAreaRef}
-              id="printable-id-card"
-              className={`relative rounded-2xl p-5 shadow-2xl transition-all duration-300 border border-white/20 flex flex-col justify-between overflow-hidden ${
-                cardBgColor === 'DARK'
-                  ? 'bg-gradient-to-br from-space-900 via-space-850 to-space-950 text-white'
-                  : 'bg-gradient-to-br from-gray-50 via-white to-gray-100 text-space-950'
-              }`}
-              style={{
-                width: '100%',
-                maxWidth: '460px',
-                aspectRatio: '85.6 / 53.98',
-              }}
-            >
-              {/* Top Card Header */}
-              <div className="flex items-center justify-between border-b border-cyan-500/30 pb-2">
-                <div className="flex items-center gap-2">
-                  <div className="w-6 h-6 rounded-lg bg-gradient-to-tr from-cyan-500 to-violet-600 flex items-center justify-center text-white">
-                    <Sparkles className="w-3.5 h-3.5" />
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold tracking-tight">SpaceSync STEM Lab ID</h4>
-                    <p className={`text-[8px] uppercase tracking-widest font-semibold ${
-                      cardBgColor === 'DARK' ? 'text-cyan-400' : 'text-cyan-600'
-                    }`}>
-                      {selectedStudent.className}
-                    </p>
-                  </div>
-                </div>
-
-                <span className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded border ${
-                  cardBgColor === 'DARK' ? 'bg-space-800 text-cyan-300 border-white/10' : 'bg-gray-200 text-space-900 border-gray-300'
-                }`}>
-                  {selectedStudent.studentId}
-                </span>
-              </div>
-
-              {/* Middle Student Information & Barcode Display */}
-              <div className="flex items-center justify-between gap-4 py-2">
-                <div className="flex items-center gap-3">
-                  <img
-                    src={selectedStudent.avatarUrl}
-                    alt={selectedStudent.fullName}
-                    className="w-14 h-14 rounded-xl object-cover border-2 border-cyan-400/50 shadow-md"
-                  />
-                  <div>
-                    <h3 className="text-sm font-extrabold">{selectedStudent.fullName}</h3>
-                    <p className="text-[10px] opacity-75 font-mono">AUTHORIZED BORROWER</p>
-                    <p className="text-[9px] text-emerald-400 font-semibold mt-0.5">● Active Status</p>
-                  </div>
-                </div>
-
-                {/* QR Code Graphic */}
-                {(barcodeType === 'QR' || barcodeType === 'DUAL') && (
-                  <div className="p-1.5 rounded-lg bg-white shadow-sm flex items-center justify-center border border-gray-300">
-                    <QRCodeSVG
-                      value={selectedStudent.qrCodeData}
-                      size={54}
-                      level="H"
-                      includeMargin={false}
-                    />
-                  </div>
-                )}
-              </div>
-
-              {/* Bottom Code 128 Barcode Render */}
-              {(barcodeType === 'CODE128' || barcodeType === 'DUAL') && (
-                <div className="flex flex-col items-center justify-center pt-1 border-t border-white/10">
-                  <svg ref={barcodeRef} className="w-full max-h-12"></svg>
-                </div>
-              )}
-            </div>
-
-            {/* Print Instructions */}
-            <div className="glass-panel p-4 rounded-2xl max-w-md w-full text-xs text-gray-400 flex items-start gap-2.5">
-              <Sparkles className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
-              <p>
-                <strong>Print Tip:</strong> Use standard PVC CR80 card printers (e.g. Fargo, Zebra, Evolis) set to 100% scale for exact fit on student ID card backings.
-              </p>
-            </div>
-
-          </div>
-
+      {/* Print surface ------------------------------------------------------ */}
+      <section className="id1-preview glass-card p-6">
+        <p className="mb-4 flex items-center gap-2 text-[11px] uppercase tracking-widest text-white/35">
+          <ScanBarcode className="h-3.5 w-3.5" /> Live preview · true physical scale (85.60 × 53.98 mm)
+        </p>
+        <div className="id1-print-root flex flex-wrap gap-6">
+          {cards.map((card) => (
+            <IdCard key={card.id} student={card} />
+          ))}
         </div>
+      </section>
 
-      </main>
-    </div>
+      <section className="mt-5 grid gap-3 sm:grid-cols-3">
+        {[
+          { title: "Code128 (ISO 15417)", body: "SCH- school barcode + SPSK- SpaceSync barcode, GS1-safe ASCII payload." },
+          { title: "QR (ISO 18004)", body: "Admission identity payload for offline kiosk fallback scans." },
+          { title: "ID-1 Geometry", body: "85.60 × 53.98 mm, 3.18 mm corner radius, portrait + admission number." },
+        ].map((spec) => (
+          <div key={spec.title} className="glass-card p-4">
+            <p className="mb-1 text-xs font-semibold text-cyan-200">{spec.title}</p>
+            <p className="text-[11px] leading-relaxed text-white/50">{spec.body}</p>
+          </div>
+        ))}
+      </section>
+
+      {/* Toast --------------------------------------------------------------- */}
+      {toast && (
+        <div className="fixed bottom-6 left-1/2 z-[60] w-[min(92vw,560px)] -translate-x-1/2">
+          <div className="glass-card flex items-start gap-3 border-cyan-400/30 px-4 py-3 text-sm text-white/90 shadow-2xl">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-cyan-300" />
+            <span>{toast}</span>
+          </div>
+        </div>
+      )}
+    </main>
   );
 }

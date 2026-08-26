@@ -1,486 +1,466 @@
-'use client';
+"use client";
 
-import React, { useState, useEffect, useRef } from 'react';
-import Navbar from '@/components/Navbar';
-import ReturnAuditCard from '@/components/ReturnAuditCard';
-import { mockStore } from '@/lib/supabase';
-import { InventoryItem, CheckoutLogRecord } from '@/lib/seed-data';
-import { 
-  PackageSearch, 
-  Search, 
-  AlertCircle, 
-  CheckCircle2, 
-  Clock, 
-  Plus, 
-  Layers, 
+/**
+ * /inventory — SpaceSync Real-Time Inventory Dashboard
+ * Pitch Black OLED Glassmorphism · live SSE stock sync via EventSource(/api/events)
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
+import {
+  Activity,
+  AlertTriangle,
+  ArrowLeft,
+  Boxes,
+  Cpu,
+  Database,
+  ExternalLink,
+  Layers,
+  MapPin,
+  PackageCheck,
   RefreshCw,
-  X,
+  Search,
   FileText,
-  Camera,
-  ExternalLink
-} from 'lucide-react';
+  ShieldAlert,
+  SignalHigh,
+  X,
+  Zap,
+} from "lucide-react";
+import { getInventory } from "@/lib/supabase";
+import type { InventoryItem } from "@/lib/types";
+
+const CATEGORIES = ["All", "Microcontroller", "Sensor", "Actuator", "Power"] as const;
+type CategoryFilter = (typeof CATEGORIES)[number];
 
 export default function InventoryPage() {
-  const [inventoryList, setInventoryList] = useState<InventoryItem[]>([]);
-  const [checkoutLogs, setCheckoutLogs] = useState<CheckoutLogRecord[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
-  
-  // Selected Item Spec Modal
-  const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null);
-  const [showAddModal, setShowAddModal] = useState(false);
+  const [baseItems, setBaseItems] = useState<InventoryItem[]>([]);
+  const [items, setItems] = useState<InventoryItem[]>([]);
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState<CategoryFilter>("All");
+  const [datasheetItem, setDatasheetItem] = useState<InventoryItem | null>(null);
+  const [connected, setConnected] = useState(false);
+  const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
+  const esRef = useRef<EventSource | null>(null);
 
-  // Return Component Photo Verification Modal State
-  const [selectedReturnCheckout, setSelectedReturnCheckout] = useState<CheckoutLogRecord | null>(null);
-  const [returnPhotoBase64, setReturnPhotoBase64] = useState<string | null>(null);
-  const [isCapturingReturnPhoto, setIsCapturingReturnPhoto] = useState(false);
-  const returnVideoRef = useRef<HTMLVideoElement | null>(null);
-
-  // New Item Form State
-  const [newItemName, setNewItemName] = useState('');
-  const [newItemSku, setNewItemSku] = useState('');
-  const [newItemCategory, setNewItemCategory] = useState<'Microcontroller' | 'Sensor' | 'Actuator' | 'Power'>('Microcontroller');
-  const [newItemQty, setNewItemQty] = useState(10);
-  const [newItemVoltage, setNewItemVoltage] = useState('5V');
-  const [newItemBin, setNewItemBin] = useState('Bin A-05');
-
-  // Load Inventory Data & Real-Time Sync
+  /* ---- initial load ---- */
   useEffect(() => {
-    refreshData();
-
-    const eventSource = new EventSource('/api/events');
-    eventSource.onmessage = () => {
-      refreshData();
-    };
-
-    return () => eventSource.close();
-  }, []);
-
-  const refreshData = () => {
-    setInventoryList([...mockStore.getInventory()]);
-    setCheckoutLogs([...mockStore.getCheckouts()]);
-  };
-
-  // Camera video stream for return photo capture
-  useEffect(() => {
-    let stream: MediaStream | null = null;
-    if (isCapturingReturnPhoto) {
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
-        .then((s) => {
-          stream = s;
-          if (returnVideoRef.current) {
-            returnVideoRef.current.srcObject = s;
-          }
-        })
-        .catch((err) => console.warn('Return camera error:', err));
-    }
-    return () => {
-      if (stream) stream.getTracks().forEach(t => t.stop());
-    };
-  }, [isCapturingReturnPhoto]);
-
-  const handleSnapReturnPhoto = () => {
-    if (returnVideoRef.current) {
-      const video = returnVideoRef.current;
-      const canvas = document.createElement('canvas');
-      canvas.width = video.videoWidth || 640;
-      canvas.height = video.videoHeight || 480;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-        setReturnPhotoBase64(dataUrl);
-        setIsCapturingReturnPhoto(false);
+    let cancelled = false;
+    try {
+      const inv = getInventory();
+      const cloned = JSON.parse(JSON.stringify(inv)) as InventoryItem[];
+      if (!cancelled) {
+        setBaseItems(cloned);
+        setItems(cloned);
+      }
+    } catch {
+      if (!cancelled) {
+        setBaseItems([]);
+        setItems([]);
       }
     }
-  };
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-  const handleConfirmReturnWithPhoto = () => {
-    if (!selectedReturnCheckout) return;
+  /* ---- SSE live sync ---- */
+  useEffect(() => {
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
-    mockStore.processReturn(
-      selectedReturnCheckout.id,
-      returnPhotoBase64 || selectedReturnCheckout.snapshotUrl
-    );
-    refreshData();
-    setSelectedReturnCheckout(null);
-    setReturnPhotoBase64(null);
-    setIsCapturingReturnPhoto(false);
-  };
+    const connect = () => {
+      try {
+        const es = new EventSource("/api/events");
+        esRef.current = es;
 
-  // Filter Inventory
-  const filteredInventory = inventoryList.filter((item) => {
-    const matchesSearch = 
-      item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.sku.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.locationBin.toLowerCase().includes(searchQuery.toLowerCase());
+        es.onopen = () => setConnected(true);
 
-    const matchesCategory = categoryFilter === 'ALL' || item.category.toUpperCase() === categoryFilter;
+        es.onmessage = (evt: MessageEvent<string>) => {
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(evt.data);
+          } catch {
+            return;
+          }
+          const rec = parsed as Record<string, unknown>;
+          const kind = typeof rec.type === "string" ? rec.type : "";
 
-    return matchesSearch && matchesCategory;
-  });
+          if (kind === "ping") {
+            setLastSyncAt(new Date().toLocaleTimeString());
+            return;
+          }
 
-  const totalItems = inventoryList.reduce((acc, i) => acc + i.totalQty, 0);
-  const totalAvailable = inventoryList.reduce((acc, i) => acc + i.availableQty, 0);
-  const totalBorrowed = totalItems - totalAvailable;
-  const overdueCount = checkoutLogs.filter(c => c.actionType === 'CHECKOUT' && new Date(c.dueDate) < new Date()).length;
+          // Full snapshot broadcast
+          if (Array.isArray(rec.items)) {
+            const snap = rec.items as Array<{ id: string; availableQty: number }>;
+            setItems((prev) =>
+              prev.map((it) => {
+                const hit = snap.find((s) => s.id === it.id);
+                return hit ? { ...it, availableQty: hit.availableQty } : it;
+              })
+            );
+            setLastSyncAt(new Date().toLocaleTimeString());
+            return;
+          }
 
-  const handleAddNewItem = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newItemName || !newItemSku) return;
+          // Single-item stock delta broadcast
+          const targetId = typeof rec.itemId === "string" ? rec.itemId : typeof rec.id === "string" ? rec.id : null;
+          if (targetId && typeof rec.availableQty === "number") {
+            const qty = rec.availableQty;
+            setItems((prev) =>
+              prev.map((it) => (it.id === targetId ? { ...it, availableQty: qty } : it))
+            );
+            setBaseItems((prev) =>
+              prev.map((it) => (it.id === targetId ? { ...it, availableQty: qty } : it))
+            );
+            setLastSyncAt(new Date().toLocaleTimeString());
+          }
+        };
 
-    mockStore.addInventoryItem({
-      sku: newItemSku,
-      name: newItemName,
-      category: newItemCategory,
-      totalQty: newItemQty,
-      availableQty: newItemQty,
-      locationBin: newItemBin,
-      operatingVoltage: newItemVoltage,
-      pinoutSummary: 'Standard I/O header connections.',
-      handlingNotes: 'Handle with care.',
-      datasheetUrl: 'https://docs.arduino.cc',
-      imageUrl: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=400&q=80',
+        es.onerror = () => {
+          setConnected(false);
+          es.close();
+          esRef.current = null;
+          // exponential-lite reconnect
+          if (retryTimer) clearTimeout(retryTimer);
+          retryTimer = setTimeout(connect, 3000);
+        };
+      } catch {
+        setConnected(false);
+      }
+    };
+
+    connect();
+    return () => {
+      if (retryTimer) clearTimeout(retryTimer);
+      if (esRef.current) {
+        esRef.current.close();
+        esRef.current = null;
+      }
+    };
+  }, []);
+
+  const manualRefresh = useCallback(() => {
+    try {
+      const inv = JSON.parse(JSON.stringify(getInventory())) as InventoryItem[];
+      setItems(inv);
+      setLastSyncAt(new Date().toLocaleTimeString());
+    } catch {
+      /* store unavailable — keep current view */
+    }
+  }, []);
+
+  /* ---- derived metrics ---- */
+  const metrics = useMemo(() => {
+    const totalUnits = items.reduce((acc, it) => acc + it.totalQty, 0);
+    const availableUnits = items.reduce((acc, it) => acc + Math.max(0, it.availableQty), 0);
+    const activeLoans = Math.max(0, totalUnits - availableUnits);
+    const lowStock = items.filter((it) => it.availableQty <= Math.max(1, Math.ceil(it.totalQty * 0.2)));
+    return { totalUnits, availableUnits, activeLoans, lowStockCount: lowStock.length };
+  }, [items]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return items.filter((it) => {
+      const catOk = category === "All" || it.category === category;
+      const qOk =
+        q.length === 0 ||
+        it.name.toLowerCase().includes(q) ||
+        it.sku.toLowerCase().includes(q) ||
+        it.category.toLowerCase().includes(q) ||
+        it.locationBin.toLowerCase().includes(q);
+      return catOk && qOk;
     });
+  }, [items, search, category]);
 
-    refreshData();
-    setShowAddModal(false);
-    setNewItemName('');
-    setNewItemSku('');
-  };
+  const fmtPct = (a: number, t: number) => (t <= 0 ? 0 : Math.round((Math.max(0, a) / t) * 100));
 
   return (
-    <div className="min-h-screen bg-black text-gray-100 flex flex-col">
-      <Navbar />
+    <main className="min-h-screen w-full bg-black text-white antialiased">
+      {/* ambient halos */}
+      <div
+        aria-hidden
+        className="pointer-events-none fixed inset-0 z-0"
+        style={{
+          background:
+            "radial-gradient(900px 480px at 12% -8%, rgba(6,182,212,0.10), transparent 60%), radial-gradient(760px 420px at 88% 108%, rgba(139,92,246,0.09), transparent 60%)",
+        }}
+      />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col gap-8">
-        
-        {/* Header & Metrics Dashboard */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2.5">
-              <PackageSearch className="w-7 h-7 text-cyan-400" /> SpaceSync Real-Time Inventory
-            </h1>
-            <p className="text-sm text-gray-400 mt-1">
-              Live stock metrics, active checkouts, overdue tracking, and photo verified return logging.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <button
-              onClick={refreshData}
-              className="p-2.5 rounded-xl glass-button-secondary text-gray-300 hover:text-white"
-              title="Refresh Sync"
+      <div className="relative z-10 mx-auto max-w-7xl px-5 pb-20 pt-8 sm:px-8">
+        {/* header */}
+        <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <Link
+              href="/"
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/5 backdrop-blur-xl transition hover:border-cyan-300/40 hover:bg-white/10"
+              aria-label="Back to landing"
             >
-              <RefreshCw className="w-4 h-4" />
-            </button>
+              <ArrowLeft className="h-5 w-5 text-white/80" />
+            </Link>
+            <div>
+              <div className="flex items-center gap-3">
+                <Database className="h-6 w-6 text-cyan-300" />
+                <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Real-Time Inventory</h1>
+              </div>
+              <p className="mt-1 text-sm text-white/50">
+                Autonomous STEM Lab · Class IX A Component Vault
+              </p>
+            </div>
+          </div>
+
+          {/* live stream badge */}
+          <button
+            onClick={manualRefresh}
+            className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-medium backdrop-blur-xl transition hover:border-cyan-300/40"
+            title="Manual refresh from store"
+          >
+            {connected ? (
+              <SignalHigh className="h-4 w-4 animate-pulse text-emerald-400" />
+            ) : (
+              <RefreshCw className="h-4 w-4 animate-spin text-amber-400" />
+            )}
+            <span className={connected ? "text-emerald-300" : "text-amber-300"}>
+              {connected ? "LIVE STREAM" : "RECONNECTING"}
+            </span>
+            <span className="text-white/35">{lastSyncAt ? `· ${lastSyncAt}` : "· /api/events"}</span>
+          </button>
+        </header>
+
+        {/* metric cards */}
+        <section className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <MetricTile icon={<Boxes className="h-5 w-5 text-cyan-300" />} label="Total Units" value={metrics.totalUnits} accent="cyan" />
+          <MetricTile icon={<PackageCheck className="h-5 w-5 text-emerald-300" />} label="Stock Available" value={metrics.availableUnits} accent="emerald" />
+          <MetricTile icon={<Activity className="h-5 w-5 text-violet-300" />} label="Active Loans" value={metrics.activeLoans} accent="violet" />
+          <MetricTile
+            icon={<AlertTriangle className={`h-5 w-5 ${metrics.lowStockCount > 0 ? "text-amber-300" : "text-white/60"}`} />}
+            label="Low Stock Alerts"
+            value={metrics.lowStockCount}
+            accent="amber"
+          />
+        </section>
+
+        {/* filters */}
+        <section className="glass-card mb-6 flex flex-wrap items-center gap-3 rounded-2xl p-4">
+          <Layers className="ml-1 h-4 w-4 shrink-0 text-white/50" />
+          {CATEGORIES.map((c) => (
             <button
-              onClick={() => setShowAddModal(true)}
-              className="glass-button-primary px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2"
+              key={c}
+              onClick={() => setCategory(c)}
+              className={`rounded-full border px-4 py-1.5 text-xs font-medium transition ${
+                category === c
+                  ? "border-cyan-300/50 bg-cyan-400/15 text-cyan-200 glow-cyan"
+                  : "border-white/10 bg-white/5 text-white/60 hover:border-white/25 hover:text-white/90"
+              }`}
             >
-              <Plus className="w-4 h-4" /> Add Component
+              {c}
             </button>
-          </div>
-        </div>
-
-        {/* 4 Metric Summary Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="glass-panel p-5 rounded-2xl flex items-center justify-between border border-white/10">
-            <div>
-              <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Total Inventory</p>
-              <h3 className="text-2xl font-bold text-white mt-1">{totalItems}</h3>
-              <p className="text-[10px] text-gray-400 mt-0.5">{inventoryList.length} Unique SKUs</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 flex items-center justify-center">
-              <Layers className="w-6 h-6" />
-            </div>
-          </div>
-
-          <div className="glass-panel p-5 rounded-2xl flex items-center justify-between border border-white/10">
-            <div>
-              <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Available Stock</p>
-              <h3 className="text-2xl font-bold text-emerald-400 mt-1">{totalAvailable}</h3>
-              <p className="text-[10px] text-emerald-400/80 mt-0.5">Ready for checkout</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center">
-              <CheckCircle2 className="w-6 h-6" />
-            </div>
-          </div>
-
-          <div className="glass-panel p-5 rounded-2xl flex items-center justify-between border border-white/10">
-            <div>
-              <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Active Borrowed</p>
-              <h3 className="text-2xl font-bold text-cyan-300 mt-1">{totalBorrowed}</h3>
-              <p className="text-[10px] text-gray-400 mt-0.5">In student labs</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 flex items-center justify-center">
-              <Clock className="w-6 h-6" />
-            </div>
-          </div>
-
-          <div className="glass-panel p-5 rounded-2xl flex items-center justify-between border border-white/10">
-            <div>
-              <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Overdue Returns</p>
-              <h3 className="text-2xl font-bold text-amber-400 mt-1">{overdueCount}</h3>
-              <p className="text-[10px] text-amber-400/80 mt-0.5">Requires reminder</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center">
-              <AlertCircle className="w-6 h-6" />
-            </div>
-          </div>
-        </div>
-
-        {/* Filter Controls & Search */}
-        <div className="glass-panel p-4 rounded-2xl flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="relative w-full md:w-80">
-            <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          ))}
+          <div className="relative ml-auto min-w-[220px] flex-1 sm:max-w-xs">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40" />
             <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search component name, SKU, or bin..."
-              className="w-full pl-10 pr-4 py-2 bg-zinc-900 border border-white/10 rounded-xl text-xs text-white placeholder-gray-500 focus:outline-none focus:border-cyan-400"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search name, SKU, bin…"
+              className="w-full rounded-full border border-white/10 bg-black/40 py-2 pl-9 pr-4 text-sm text-white placeholder:text-white/30 outline-none backdrop-blur-xl transition focus:border-cyan-300/50"
             />
           </div>
+        </section>
 
-          <div className="flex items-center gap-1 overflow-x-auto w-full md:w-auto pb-1 md:pb-0">
-            {['ALL', 'MICROCONTROLLER', 'SENSOR', 'ACTUATOR', 'POWER'].map((cat) => (
-              <button
-                key={cat}
-                onClick={() => setCategoryFilter(cat)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
-                  categoryFilter === cat
-                    ? 'bg-cyan-500 text-black shadow-glow'
-                    : 'text-gray-400 hover:text-white bg-zinc-900'
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
+        {/* privacy notice */}
+        <section className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-violet-400/20 bg-violet-500/5 p-4 backdrop-blur-xl">
+          <ShieldAlert className="h-5 w-5 shrink-0 text-violet-300" />
+          <div className="text-sm">
+            <span className="font-semibold text-violet-200">Privacy Access Control Stream.</span>{" "}
+            <span className="text-white/60">
+              Component photo audit ledgers (issue / return snapshots) are restricted streams — visible only inside{" "}
+              <code className="rounded bg-white/10 px-1.5 py-0.5 text-xs text-cyan-200">/session</code> and{" "}
+              <code className="rounded bg-white/10 px-1.5 py-0.5 text-xs text-cyan-200">/admin</code>. This public dashboard exposes stock levels and datasheets only.
+            </span>
           </div>
-        </div>
+        </section>
 
-        {/* Inventory Table */}
-        <div className="glass-panel rounded-3xl border border-white/10 overflow-hidden shadow-glass">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-zinc-950 text-gray-400 uppercase tracking-wider text-[10px] border-b border-white/10">
-                <tr>
-                  <th className="px-6 py-4">Component Details</th>
-                  <th className="px-6 py-4">Category</th>
-                  <th className="px-6 py-4">Storage Location</th>
-                  <th className="px-6 py-4">Operating Voltage</th>
-                  <th className="px-6 py-4">Stock Status</th>
-                  <th className="px-6 py-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
-                {filteredInventory.map((item) => {
-                  const isLowStock = item.availableQty <= 3;
-                  const isOut = item.availableQty <= 0;
-
-                  return (
-                    <tr key={item.id} className="hover:bg-white/[0.02] transition-colors">
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-3">
-                          <img src={item.imageUrl} alt={item.name} className="w-10 h-10 rounded-lg object-cover border border-white/10" />
-                          <div>
-                            <p className="font-bold text-white text-sm">{item.name}</p>
-                            <p className="font-mono text-[10px] text-cyan-400">{item.sku}</p>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="px-6 py-4">
-                        <span className="px-2.5 py-1 rounded-full bg-zinc-900 text-gray-300 border border-white/10 font-medium text-[10px]">
-                          {item.category}
-                        </span>
-                      </td>
-
-                      <td className="px-6 py-4 font-mono text-gray-300">{item.locationBin}</td>
-                      <td className="px-6 py-4 font-mono text-cyan-300">{item.operatingVoltage}</td>
-
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-2">
-                          <span className={`w-2 h-2 rounded-full ${
-                            isOut ? 'bg-red-400' : isLowStock ? 'bg-amber-400' : 'bg-emerald-400'
-                          }`}></span>
-                          <span className="font-bold text-white">{item.availableQty} / {item.totalQty}</span>
-                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${
-                            isOut ? 'bg-red-500/20 text-red-400 border border-red-500/30' : 
-                            isLowStock ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' : 
-                            'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                          }`}>
-                            {isOut ? 'Out of Stock' : isLowStock ? 'Low Stock' : 'In Stock'}
-                          </span>
-                        </div>
-                      </td>
-
-                      <td className="px-6 py-4 text-right">
-                        <button
-                          onClick={() => setSelectedItem(item)}
-                          className="px-3 py-1.5 rounded-lg glass-button-secondary text-xs font-semibold hover:border-cyan-400/50"
-                        >
-                          View Specs
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* Privacy Restricted Checkout Stream Notice */}
-        <div className="glass-panel p-6 rounded-3xl border border-white/10 flex flex-col items-center justify-center text-center gap-4 bg-zinc-950/80">
-          <div className="w-14 h-14 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 flex items-center justify-center">
-            <Clock className="w-7 h-7" />
-          </div>
-          <div className="max-w-md">
-            <h3 className="text-base font-bold text-white">🔒 Private Checkout & Return Audit Stream</h3>
-            <p className="text-xs text-gray-400 mt-1 leading-relaxed">
-              In accordance with privacy and security protocols, individual checkout records and return photo verification ledgers are restricted to:
-            </p>
-          </div>
-
-          <div className="flex flex-wrap justify-center items-center gap-3 mt-1">
-            <a
-              href="/scan"
-              className="glass-button-primary px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-glow"
+        {/* inventory grid */}
+        {filtered.length === 0 ? (
+          <div className="glass-card rounded-3xl p-16 text-center">
+            <Cpu className="mx-auto mb-4 h-10 w-10 text-white/25" />
+            <p className="text-white/60">No components match this filter.</p>
+            <button
+              onClick={() => {
+                setCategory("All");
+                setSearch("");
+              }}
+              className="mt-4 rounded-full border border-cyan-300/40 bg-cyan-400/10 px-5 py-2 text-sm text-cyan-200 transition hover:bg-cyan-400/20"
             >
-              1. Authenticated Student Session (/session)
-            </a>
-            <a
-              href="/admin"
-              className="glass-button-secondary px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-gray-300 hover:text-white"
-            >
-              2. Lab Admin & Teacher Portal (/admin)
-            </a>
+              Reset Filters
+            </button>
           </div>
-        </div>
-
-        {/* Component Return Photo Verification Modal */}
-        {selectedReturnCheckout && (
-          <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xl flex items-center justify-center p-4">
-            <div className="glass-panel p-6 rounded-3xl max-w-md w-full border border-emerald-500/40 shadow-glass animate-scaleUp">
-              <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <Camera className="w-5 h-5 text-emerald-400" /> Return Photo Verification
-                </h3>
-                <button onClick={() => setSelectedReturnCheckout(null)} className="text-gray-400 hover:text-white">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="flex flex-col gap-4 text-xs">
-                <div className="p-3 rounded-xl bg-zinc-950 border border-white/10">
-                  <p className="font-bold text-white text-sm">{selectedReturnCheckout.itemName}</p>
-                  <p className="text-xs text-cyan-400">Borrower: {selectedReturnCheckout.studentName}</p>
-                </div>
-
-                <p className="text-gray-300">
-                  Mandatory Photo Requirement: Snap a live camera photo of the component being returned to confirm item condition.
-                </p>
-
-                {!returnPhotoBase64 ? (
-                  isCapturingReturnPhoto ? (
-                    <div className="flex flex-col items-center gap-3">
-                      <video ref={returnVideoRef} autoPlay playsInline muted className="w-full h-48 rounded-xl object-cover border border-white/20" />
-                      <button
-                        onClick={handleSnapReturnPhoto}
-                        className="glass-button-primary px-5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2"
-                      >
-                        <Camera className="w-4 h-4" /> Snap Return Photo
-                      </button>
+        ) : (
+          <section className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+            {filtered.map((it) => {
+              const pct = fmtPct(it.availableQty, it.totalQty);
+              const low = it.availableQty <= Math.max(1, Math.ceil(it.totalQty * 0.2));
+              return (
+                <article key={it.id} className="glass-card group relative overflow-hidden rounded-3xl p-6 transition duration-500 hover:border-cyan-300/30">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/5">
+                        <Cpu className="h-5 w-5 text-cyan-300" />
+                      </div>
+                      <div>
+                        <h3 className="text-base font-semibold leading-tight text-white/95">{it.name}</h3>
+                        <p className="mt-0.5 font-mono text-[11px] uppercase tracking-wider text-white/40">{it.sku}</p>
+                      </div>
                     </div>
-                  ) : (
-                    <button
-                      onClick={() => setIsCapturingReturnPhoto(true)}
-                      className="glass-button-primary py-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 shadow-glow"
-                    >
-                      <Camera className="w-4 h-4" /> Open Camera & Take Return Photo
-                    </button>
-                  )
-                ) : (
-                  <div className="flex flex-col items-center gap-3 p-3 rounded-xl bg-black border border-emerald-500/40">
-                    <img src={returnPhotoBase64} alt="Captured return photo" className="w-full h-48 rounded-xl object-cover border border-emerald-400" />
-                    <div className="flex gap-2">
-                      <button
-                        onClick={() => setReturnPhotoBase64(null)}
-                        className="glass-button-secondary px-4 py-2 rounded-xl text-xs"
-                      >
-                        Retake Photo
-                      </button>
-                      <button
-                        onClick={handleConfirmReturnWithPhoto}
-                        className="glass-button-primary px-6 py-2 rounded-xl text-xs font-bold shadow-glow"
-                      >
-                        Confirm Return
-                      </button>
+                    <span className="shimmer-badge shrink-0 rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-widest">
+                      {it.category}
+                    </span>
+                  </div>
+
+                  {/* availability meter */}
+                  <div className="mt-5">
+                    <div className="mb-1.5 flex items-baseline justify-between text-xs">
+                      <span className="text-white/50">Availability</span>
+                      <span className={low ? "font-semibold text-amber-300" : "font-semibold text-emerald-300"}>
+                        {it.availableQty} / {it.totalQty} units
+                      </span>
+                    </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-white/8">
+                      <div
+                        className="h-full rounded-full transition-all duration-700"
+                        style={{
+                          width: `${pct}%`,
+                          background: low
+                            ? "linear-gradient(90deg, rgba(251,191,36,0.9), rgba(245,158,11,0.9))"
+                            : "linear-gradient(90deg, rgba(16,185,129,0.9), rgba(6,182,212,0.9))",
+                          boxShadow: low ? "0 0 12px rgba(245,158,11,0.5)" : "0 0 12px rgba(6,182,212,0.5)",
+                        }}
+                      />
                     </div>
                   </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
 
-        {/* Selected Component Spec Detail Modal */}
-        {selectedItem && (
-          <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xl flex items-center justify-center p-4">
-            <div className="glass-panel p-6 rounded-3xl max-w-lg w-full border border-cyan-500/30 shadow-glass animate-scaleUp">
-              <div className="flex items-start justify-between border-b border-white/10 pb-4 mb-4">
-                <div className="flex items-center gap-3">
-                  <img src={selectedItem.imageUrl} alt={selectedItem.name} className="w-12 h-12 rounded-xl object-cover border border-white/15" />
-                  <div>
-                    <h3 className="text-lg font-bold text-white">{selectedItem.name}</h3>
-                    <p className="text-xs font-mono text-cyan-400">{selectedItem.sku} • {selectedItem.operatingVoltage}</p>
+                  <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-white/55">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Zap className="h-3.5 w-3.5 text-amber-300/80" /> {it.operatingVoltage}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <MapPin className="h-3.5 w-3.5 text-violet-300/80" /> Bin {it.locationBin}
+                    </span>
                   </div>
-                </div>
-                <button onClick={() => setSelectedItem(null)} className="p-1 rounded-lg text-gray-400 hover:text-white">
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="flex flex-col gap-4 text-xs">
-                <div>
-                  <h4 className="font-bold text-gray-300 mb-1">Pinout Architecture:</h4>
-                  <p className="p-3 rounded-xl bg-zinc-950 border border-white/10 text-gray-300 font-mono">
-                    {selectedItem.pinoutSummary}
-                  </p>
-                </div>
-
-                <div>
-                  <h4 className="font-bold text-amber-300 mb-1">Safety & Handling Precautions:</h4>
-                  <p className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-200">
-                    {selectedItem.handlingNotes}
-                  </p>
-                </div>
-
-                <div className="flex items-center justify-between pt-2">
-                  <a
-                    href={selectedItem.datasheetUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-cyan-400 hover:underline flex items-center gap-1 font-semibold"
-                  >
-                    <FileText className="w-4 h-4" /> Open Official Datasheet PDF <ExternalLink className="w-3 h-3" />
-                  </a>
 
                   <button
-                    onClick={() => setSelectedItem(null)}
-                    className="glass-button-secondary px-4 py-2 rounded-xl"
+                    onClick={() => setDatasheetItem(it)}
+                    className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 py-2.5 text-sm font-medium text-white/85 backdrop-blur-xl transition hover:border-cyan-300/40 hover:bg-cyan-400/10 hover:text-cyan-200"
                   >
-                    Close
+                    <ExternalLink className="h-4 w-4" />
+                    Open Datasheet & Pinout
                   </button>
-                </div>
+
+                </article>
+              );
+            })}
+          </section>
+        )}
+      </div>
+
+      {/* ---- Datasheet Modal ---- */}
+      {datasheetItem && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-md"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setDatasheetItem(null)}
+        >
+          <div
+            className="glass-card max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-3xl p-8"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-6 flex items-start justify-between gap-4">
+              <div>
+                <span className="shimmer-badge rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-widest">
+                  {datasheetItem.category}
+                </span>
+                <h2 className="mt-3 text-2xl font-semibold tracking-tight">{datasheetItem.name}</h2>
+                <p className="mt-1 font-mono text-xs uppercase tracking-wider text-white/40">
+                  {datasheetItem.sku} · Bin {datasheetItem.locationBin} · {datasheetItem.operatingVoltage}
+                </p>
               </div>
+              <button
+                onClick={() => setDatasheetItem(null)}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 transition hover:border-red-400/40 hover:bg-red-500/10"
+                aria-label="Close datasheet"
+              >
+                <X className="h-4 w-4 text-white/70" />
+              </button>
+            </div>
+
+            {datasheetItem.imageUrl ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={datasheetItem.imageUrl}
+                alt={datasheetItem.name}
+                className="mb-6 h-44 w-full rounded-2xl border border-white/10 object-cover"
+              />
+            ) : null}
+
+            <div className="space-y-5">
+              <div>
+                <h3 className="mb-2 text-xs font-bold uppercase tracking-widest text-cyan-300">Pinout Summary</h3>
+                <pre className="whitespace-pre-wrap rounded-2xl border border-white/10 bg-black/50 p-4 font-mono text-xs leading-relaxed text-emerald-200/90">
+{datasheetItem.pinoutSummary}
+                </pre>
+              </div>
+
+              <div>
+                <h3 className="mb-2 text-xs font-bold uppercase tracking-widest text-amber-300">Handling Notes</h3>
+                <p className="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm leading-relaxed text-white/75">
+                  {datasheetItem.handlingNotes}
+                </p>
+              </div>
+
+              {datasheetItem.datasheetUrl ? (
+                <a
+                  href={datasheetItem.datasheetUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-center gap-2 rounded-xl border border-cyan-300/30 bg-cyan-400/10 py-3 text-sm font-semibold text-cyan-200 transition hover:bg-cyan-400/20"
+                >
+                  <FileText className="h-4 w-4" />
+                  Download Official Datasheet (PDF)
+                </a>
+              ) : null}
             </div>
           </div>
-        )}
-
-      </main>
-    </div>
+        </div>
+      )}
+    </main>
   );
 }
+
+/* ---------- small local components ---------- */
+
+function MetricTile({
+  icon,
+  label,
+  value,
+  accent,
+}: {
+  icon: ReactNode;
+  label: string;
+  value: number;
+  accent: "cyan" | "emerald" | "violet" | "amber";
+}) {
+  const glow: Record<typeof accent, string> = {
+    cyan: "rgba(6,182,212,0.18)",
+    emerald: "rgba(16,185,129,0.16)",
+    violet: "rgba(139,92,246,0.16)",
+    amber: "rgba(245,158,11,0.14)",
+  };
+  return (
+    <div className="glass-card rounded-2xl p-5" style={{ boxShadow: `inset 0 1px 0 rgba(255,255,255,0.12), 0 0 32px ${glow[accent]}` }}>
+      <div className="flex items-center gap-3">
+        {icon}
+        <span className="text-xs font-medium uppercase tracking-widest text-white/45">{label}</span>
+      </div>
+      <p className="mt-3 text-3xl font-semibold tabular-nums tracking-tight">{value}</p>
+    </div>
+  );}

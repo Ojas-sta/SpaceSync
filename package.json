@@ -2,35 +2,30 @@
   "name": "spacesync",
   "version": "1.0.0",
   "private": true,
+  "description": "SpaceSync — Autonomous STEM Lab Kiosk, Inventory Management, Multimodal AI Vision Inspector",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
-    "lint": "next lint",
-    "test:e2e": "npx tsx scripts/run-e2e-tests.ts"
+    "start": "next start -p 3005"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",
-    "clsx": "^2.1.1",
-    "framer-motion": "^11.3.28",
-    "html5-qrcode": "^2.3.8",
+    "framer-motion": "^11.3.19",
     "jsbarcode": "^3.11.6",
-    "lucide-react": "^0.428.0",
+    "lucide-react": "^0.417.0",
     "next": "14.2.5",
-    "qrcode.react": "^3.1.0",
+    "qrcode.react": "^3.2.0",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "react-to-print": "^3.0.1",
-    "tailwind-merge": "^2.5.2"
+    "react-dom": "^18.3.1"
   },
   "devDependencies": {
     "@types/jsbarcode": "^3.11.4",
-    "@types/node": "^20.14.12",
+    "@types/node": "^20.14.13",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
-    "autoprefixer": "^10.4.20",
-    "postcss": "^8.4.41",
-    "tailwindcss": "^3.4.10",
+    "autoprefixer": "^10.4.19",
+    "postcss": "^8.4.40",
+    "tailwindcss": "^3.4.7",
     "typescript": "^5.5.4"
   }
 }

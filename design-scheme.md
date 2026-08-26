@@ -1,216 +1,176 @@
-# Apple Design Scheme — WorldXD UI Reference
-> **Rule:** every UI change in this repo (web dashboard, TUI, any future GUI) must follow this document.
+# design-scheme.md — Apple Pitch Black Glassmorphism Design Token System
+
+> Implemented in **`app/globals.css`**. Every page route consumes these tokens via the
+> shared utility classes below — no page may hand-roll its own glass styles.
+> Aesthetic target: OLED pitch black with specular, frosted-glass surfaces in the
+> manner of Apple's visionOS / iOS dark materials.
 
 ---
-How Apple builds interfaces that stop feeling like a computer and start feeling like an extension of you. This knowledge comes from Apple's WWDC design talks — chiefly *Designing Fluid Interfaces* (WWDC 2018) — distilled and translated into the web platform (CSS, Pointer Events, `requestAnimationFrame`, spring libraries like Motion/Framer Motion).
 
-The through-line: **an interface feels alive when motion starts from the current on-screen value, inherits the user's velocity, projects momentum forward, and can be grabbed and reversed at any instant.** Springs are the tool that makes all of this natural, because they are inherently interruptible and velocity-aware.
+## 1. Core Philosophy
 
-## The Core Idea
-> "When we align the interface to the way we think and move, something magical happens — it stops feeling like a computer and starts feeling like an extension of us."
+1. **True black canvas** (`#000000`) — OLED pixels turn fully off; UI floats as light.
+2. **Depth = blur + translucency**, never drop-shadow-on-gray. Layers read through
+   backdrop-filter over ambient halos.
+3. **Specular realism** — every surface carries a 1px top highlight like light
+   catching a beveled edge.
+4. **Motion obeys springs** — one canonical easing curve everywhere; nothing linear,
+   nothing bouncy-cartoonish.
 
-An interface is fluid when it behaves like the physical world: things respond instantly, move continuously, carry momentum, resist at boundaries, and can be redirected mid-motion. Everything below is a way to get closer to that.
+## 2. Color Palette
 
-Apple frames design as serving four human needs: **safety/predictability, understanding, achievement, and joy.** Every rule here serves one of them.
-
-## 1. Response — kill latency
-The moment lag appears, the feeling of directness "falls off a cliff." Response is the foundation everything else is built on.
-- **Respond on pointer-down, not on release.** Highlight a button the instant it's pressed. Waiting for `click`/touch-up to show feedback feels dead.
-- **Be vigilant about every latency.** Audit debounces, artificial timers, transition waits, and the ~300ms tap delay. Anything on the input path that isn't essential is a regression.
-- **Feedback must be continuous *during* the interaction, not just at the end.** For a drag, slider, or drawer, update the UI 1:1 with the pointer the whole way through — never animate only when the gesture completes.
+### 2.1 Canvas & ambient halos
 
 ```css
-/* Feedback lives on the press, and it's instant */
-.button:active {
-  transform: scale(0.97);
-  transition: transform 100ms ease-out;
+body {
+  background-color: #000000;
+  background-image:
+    radial-gradient(ellipse 80% 50% at 20% -10%, rgba(6,182,212,0.08), transparent 60%),
+    radial-gradient(ellipse 60% 40% at 85% 110%, rgba(139,92,246,0.07), transparent 60%);
 }
 ```
 
-## 2. Direct manipulation — 1:1 tracking
-> "Touch and content should move together."
+| Token | Value | Use |
+|---|---|---|
+| `--bg-pitch` | `#000000` | Page background |
+| `--halo-cyan` | `rgba(6,182,212,0.08)` | Ambient radial glow (top-left bias) |
+| `--halo-violet` | `rgba(139,92,246,0.07)` | Counter glow (bottom-right) |
 
-When the user drags something, it must stay glued to the finger — and respect the offset from *where they grabbed it*. Snapping to the element's center on grab breaks the illusion immediately.
-- Use Pointer Events with `setPointerCapture` so tracking continues even when the pointer leaves the element's bounds.
-- Track a short **velocity/position history** (last few `pointermove` events), not just the current point — you'll need velocity at release.
+### 2.2 Accents & semantics
 
-```js
-el.addEventListener('pointerdown', (e) => {
-  el.setPointerCapture(e.pointerId);
-  const grabOffset = e.clientY - el.getBoundingClientRect().top; // respect where they grabbed
-  // ...track position + timestamp history for velocity
-});
-```
+| Token | Value | Use |
+|---|---|---|
+| `--accent-cyan` | `#22d3ee` | Primary action, focus ring, live indicators |
+| `--accent-emerald` | `#34d399` | Success, in-stock badges |
+| `--accent-violet` | `#a78bfa` | AI/vision features (Tab 4, inspector) |
+| `--accent-amber` | `#fbbf24` | Low-stock warning, due-soon loans |
+| `--danger-red` | `#f87171` | Destructive admin controls, out-of-stock |
+| `--text-primary` | `rgba(255,255,255,0.95)` | Headings |
+| `--text-secondary` | `rgba(255,255,255,0.60)` | Body copy |
+| `--text-tertiary` | `rgba(255,255,255,0.35)` | Captures, metadata |
 
-## 3. Interruptibility — the single most important principle
-> "The thought and the gesture happen in parallel."
+## 3. Glassmorphism Rules
 
-Every animation must be interruptible and redirectable at any moment. A user must be able to grab a moving element mid-flight and reverse it without waiting for the animation to finish.
-- **Never lock out input during a transition.**
-- **Always animate from the *presentation* (current) value, never the target value.**
-- **Avoid CSS transitions and `@keyframes` for anything gesture-driven** — they can't be smoothly grabbed and reversed mid-flight. Springs animate from the current value by default.
-- **When a gesture reverses, blend velocity — don't hard-cut it.**
-- **Decompose 2D motion into independent X and Y springs.**
-
-## 4. Behavior over animation — use springs
-A pre-scripted, fixed-duration animation can't respond to new input. A spring can.
-Apple deliberately replaced the physics triplet (mass/stiffness/damping) with two designer-friendly parameters:
-- **Damping ratio** — controls overshoot. `1.0` = critically damped, no bounce. `< 1.0` = overshoots.
-- **Response** — how quickly the value reaches the target, in seconds. **This is not "duration."**
-
-**Defaults:** start most UI at **damping `1.0`**. Add bounce (**~`0.8`**) only when the gesture itself carried momentum.
-
-| Interaction | Damping | Response |
-| --- | --- | --- |
-| Move / reposition | `1.0` | `0.4` |
-| Rotation | `0.8` | `0.4` |
-| Drawer / sheet | `0.8` | `0.3` |
-
-```js
-import { animate } from 'motion';
-
-// Critically damped default (no overshoot)
-animate(el, { y: 0 }, { type: 'spring', bounce: 0, duration: 0.4 });
-
-// Momentum interaction — a little bounce, only because a flick preceded it
-animate(el, { y: target }, { type: 'spring', bounce: 0.2, duration: 0.4 });
-```
-
-## 5. Velocity handoff — the seam between drag and animation
-When a gesture ends, the animation must **continue at the finger's exact velocity**:
-```
-relativeVelocity = gestureVelocity / (targetValue − currentValue)
-```
-Framer Motion / Motion take absolute px/s velocity directly (`velocity` option).
-
-## 6. Momentum projection — animate to where the gesture is *going*
-Use velocity to **project the resting position**, then snap to the nearest target from the projection:
-```js
-function project(initialVelocity /* px/s */, decelerationRate = 0.998) {
-  return (initialVelocity / 1000) * decelerationRate / (1 - decelerationRate);
-}
-
-const projectedEndpoint = currentPosition + project(releaseVelocity);
-const target = nearestSnapPoint(projectedEndpoint);
-animateSpringTo(target, { velocity: releaseVelocity });
-```
-
-## 7. Spatial consistency — symmetric paths, anchored origins
-- **Enter and exit along the same path.**
-- **Anchor interactions to their source** (`transform-origin` = trigger).
-- **Mirror the easing on reversible transitions.**
-
-## 8. Hint in the direction of the gesture
-Intermediate motion should telegraph where things are going.
-
-## 9. Rubber-banding — soft boundaries
-At an edge, resist progressively instead of stopping hard:
-```js
-function rubberband(overshoot, dimension, constant = 0.55) {
-  return (overshoot * dimension * constant) / (dimension + constant * Math.abs(overshoot));
-}
-```
-
-## 10. Gesture design details (the "feel" checklist)
-- **Tap:** highlight on touch-*down*, commit on touch-*up*. ~10px hysteresis; cancel-by-dragging-away.
-- **Drag/swipe:** small movement threshold (~10px) before committing, then track 1:1.
-- **Detect all plausible gestures in parallel**, cancel losers once intent is clear.
-
-## 11. Frame-level smoothness
-- Animate only compositor-friendly properties — `transform` and `opacity`.
-- `requestAnimationFrame` is the display-synced clock.
-- For fast motion, subtle motion blur/stretch encodes speed.
-
-## 12. Materials & depth — translucency conveys hierarchy
-- **Build nav/toolbars/sheets as translucent layers** (`backdrop-filter: blur()` + semi-transparent background) with content scrolling underneath.
-- **Material weight encodes hierarchy. Never stack a light translucent surface on another.**
-- **Bigger surfaces read as thicker:** stronger blur + deeper shadow.
-- **Dim to focus** (modal = scrim), **translucent offset for non-blocking panels** (no scrim).
-- **Vibrancy keeps text legible over translucent surfaces** — higher contrast, slightly heavier weight, letter-spacing bump; color on solid layers only.
-- **Scroll edge effects, not hard dividers.**
-- **Materialize, don't just fade** — animate blur radius and scale together.
+### 3.1 The canonical surface — `.glass-card`
 
 ```css
-.toolbar {
-  background: rgba(10, 15, 29, 0.65);
-  backdrop-filter: blur(20px) saturate(180%);
-  border-top: 1px solid rgba(255, 255, 255, 0.15); /* bright top edge */
+.glass-card {
+  background: rgba(17, 24, 39, 0.42);
+  -webkit-backdrop-filter: blur(32px) saturate(200%);
+  backdrop-filter: blur(32px) saturate(200%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 24px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),   /* specular top edge */
+    0 24px 48px -12px rgba(0, 0, 0, 0.6);       /* depth under glass */
+  transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.5s cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.glass-card:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 32px 64px -16px rgba(0, 0, 0, 0.7);
 }
 ```
 
-## 13. Multimodal feedback — motion + sound + haptics
-1. **Causality** — trigger on the causal event, match physicality.
-2. **Harmony** — visual/sound/haptic fire on the same frame.
-3. **Utility** — feedback only where it earns its place.
+**Blur law:** primary surfaces `blur(32px) saturate(200%)`; nested/secondary panels
+may drop to `blur(18px) saturate(160%)`; never below 12px or the material reads as
+flat gray. **Translucent border law:** resting `rgba(255,255,255,0.09)`, hover
+`rgba(255,255,255,0.16)`, active/focus tinted toward cyan at `0.25`.
 
-## 14. Reduced motion & accessibility
-- **`prefers-reduced-motion: reduce`** — cross-fades instead of slides/springs; drop overshoot.
-- **`prefers-reduced-transparency: reduce`** — frostier surfaces, raise opacity, drop blur.
-- **`prefers-contrast: more`** — near-solid backgrounds with defined borders.
-- Avoid full-viewport moving backgrounds, slow oscillations (~0.2Hz), abrupt brightness jumps.
+### 3.2 Glow utilities
 
 ```css
-@media (prefers-reduced-motion: reduce) {
-  .sheet { transition: opacity 200ms ease; transform: none !important; }
-}
-@media (prefers-reduced-transparency: reduce) {
-  .toolbar { background: #0A0F1D; backdrop-filter: none; }
-}
+.glow-cyan   { box-shadow: 0 0 24px rgba(34,211,238,0.35), 0 0 64px rgba(34,211,238,0.15); }
+.glow-emerald{ box-shadow: 0 0 24px rgba(52,211,153,0.30), 0 0 56px rgba(52,211,153,0.12); }
+.glow-danger { box-shadow: 0 0 24px rgba(248,113,113,0.30); }
 ```
 
-## 15. Typography — optical sizing, tracking, leading
-- **Tracking is size-specific — never one value for all sizes.** Tighten large text (`-0.02em`), body near `0`.
-- **Leading tracks size inversely** — tight headings, looser body.
-- **Hierarchy from weight + size + leading as a set.**
-- **Respect Dynamic Type** — spacing in rem/em.
-- **Default to system font.**
+Applied to: primary CTAs and the kiosk reticle (`glow-cyan`), success toasts and
+in-stock pills (`glow-emerald`), Emergency Reset (`glow-danger`). Glows always layer
+*on top of* the glass shadow stack, replacing it while lit.
+
+### 3.3 Shimmer sweep & animated badge
 
 ```css
-:root { font: 100%/1.5 system-ui, sans-serif; }
-
-.display {
-  font-size: clamp(2rem, 5vw, 4rem);
-  line-height: 1.05;
-  letter-spacing: -0.02em;
-  font-optical-sizing: auto;
+.shimmer-sweep { position: relative; overflow: hidden; }
+.shimmer-sweep::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(105deg, transparent 40%,
+              rgba(255,255,255,0.10) 50%, transparent 60%);
+  transform: translateX(-100%);
+  transition: transform 0.9s cubic-bezier(0.16, 1, 0.3, 1);
 }
+.shimmer-sweep:hover::after { transform: translateX(100%); }
+
+@keyframes shimmer-badge {
+  0%   { background-position: 200% center; }
+  100% { background-position: -200% center; }
+}
+.shimmer-badge {
+  background: linear-gradient(90deg, #22d3ee 0%, #a78bfa 25%, #22d3ee 50%, #a78bfa 75%, #22d3ee 100%);
+  background-size: 200% auto;
+  animation: shimmer-badge 4s linear infinite;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}   /* text variant; for pill badges use the same gradient on background with white text */
 ```
 
-## 16. Design foundations — the eight principles
-1. **Purpose.** Decide what *not* to build; spend attention only where it pays off.
-2. **Agency.** People in control; forgiveness (undo); confirmation only for truly destructive actions.
-3. **Responsibility.** Privacy at the right moment; anticipate harm; previews and warnings.
-4. **Familiarity.** Known metaphors; consistent placement/behavior; break patterns only with proof.
-5. **Flexibility.** Adapt to platform, context, abilities; allow personalization.
-6. **Simplicity — not minimalism.** Strip the unnecessary; concise language; hierarchy; common path first.
-7. **Craft.** Every spacing/timing/alignment defensible; nothing random; iteration and longevity.
-8. **Delight.** The result of the other seven, not confetti on top.
+Hover sweep runs once per hover entry (900 ms). Badge shimmer loops continuously but
+is reserved for ≤2 elements per screen (hero metric, verified-PIN badge).
 
-Tactical rules:
-- Feedback in four kinds: status, completion, warning, error. Validate inline.
-- **Wayfinding:** every screen answers where am I / where can I go / what's there / how do I get out.
-- **Grouping & mapping:** control near what it affects.
-- **Specific labels beat generic ones** ("Progress", "Library" — not "Home").
+## 4. Typography
 
-## 17. Process
-- **Prototype interactively** — a working demo beats static designs and sets the bar.
-- **Design interaction and visuals together.**
-- **Test with real people in real context; review motion frame-by-frame.**
+```css
+font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text',
+             'Inter', 'Segoe UI', Roboto, sans-serif;
+font-feature-settings: 'ss01', 'cv11';  /* SF alternate glyphs where available */
+-webkit-font-smoothing: antialiased;
+letter-spacing: -0.02em;                 /* display sizes only */
+```
 
-## Quick Reference
-| Need | Technique | Concrete value |
-| --- | --- | --- |
-| Default UI spring | Critically damped | `damping 1.0`, `response 0.3–0.4` |
-| Momentum / flick spring | Under-damped slightly | `damping ~0.8`, `response 0.3–0.4` |
-| Gesture → spring velocity | Hand off release velocity | `gestureVelocity / (target − current)` if normalized |
-| Flick landing point | Project momentum | `current + (v/1000)·d/(1−d)`, `d ≈ 0.998` |
-| Interrupt cleanly | Start from live value | read on-screen transform |
-| Avoid reversal brick wall | Carry velocity through re-target | spring blends velocity |
-| Reversible transition | Mirror easing curve | inverse cubic-bézier |
-| Reverse vs commit | Velocity **sign**, not position | at release |
-| 1:1 drag | Pointer Events + capture | respect grab offset |
-| Feedback | On pointer-down, continuous | never only at end |
-| Boundary | Rubber-band | progressive resistance |
-| Translucent chrome | `backdrop-filter` layer | content scrolls under |
-| Type tracking | Size-specific | `-0.02em` large, `0` body |
-| Reduced motion | Cross-fade | `@media (prefers-reduced-motion)` |
+| Role | Size / line-height | Weight |
+|---|---|---|
+| Hero title | clamp(2.5rem → 4rem) / 1.05 | 700, tight −0.03em tracking |
+| Section heading | 1.5rem–2rem / 1.15 | 600 |
+| Card title | 1.125rem / 1.3 | 600 |
+| Body | 0.9375rem / 1.6 | 400, `--text-secondary` |
+| Metric number | 2.25rem / 1 | 700, tabular-nums |
+| Caption/meta | 0.75rem / 1.4 | 500 uppercase, +0.08em tracking, `--text-tertiary` |
+
+## 5. Animation & Spring Parameters
+
+Canonical easing — the "Apple spring":
+
+```css
+--spring: cubic-bezier(0.16, 1, 0.3, 1);
+/* Framer Motion equivalent: type: 'spring', stiffness: 260, damping: 26, mass: 1 */
+```
+
+| Interaction | Duration | Curve | Notes |
+|---|---|---|---|
+| Card hover lift | 500 ms | spring | `translateY(-4px)` + border brighten |
+| Modal enter | 450 ms | spring | scale 0.96→1, opacity 0→1 |
+| Tab underline | 350 ms | spring | layoutId shared element (Framer Motion) |
+| Shimmer sweep | 900 ms | spring | single pass per hover |
+| Badge gradient loop | 4 s | linear | continuous |
+| Reticle pulse | 2 s ease-in-out infinite | opacity 0.6↔1, subtle scale 1↔1.02 |
+| Error shake | 380 ms | keyframed ±6px × 3 | failed PIN/barcode verification |
+| SSE stock tick | 300 ms | spring | changed metric flashes `glow-cyan` once |
+
+Reduced motion: wrap looping animations in
+`@media (prefers-reduced-motion: reduce) { animation: none; transition-duration: 0.01ms; }`.
+
+## 6. Component Recipes
+
+| Class / recipe | Composition |
+|---|---|
+| `.glass-card` | base surface for every panel, modal, access card |
+| `.glass-card .shimmer-sweep` | landing access cards (`/scan`, `/manual-entry`, `/register-barcode`, `/inventory`) |
+| `.glow-cyan` | kiosk reticle frame, primary "Verify" buttons, live SSE indicator dot |
+| `.shimmer-badge` | hero metric highlights, verified-PIN badge, recognized-part name |
+| `.glass-card` + `border-radius: 9999px` | filter chips on `/inventory` (Microcontroller, Sensor, Actuator, Power) |
+| ID-1 print card (`/print-barcode`) | matte variant: **no blur/glow** (print fidelity) — pure white card, black marks, exact 85.60 mm × 53.98 mm ratio |
+
+Dark-mode is mandatory and sole theme; no light variant exists by design.

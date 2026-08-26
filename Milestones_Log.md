@@ -1,75 +1,111 @@
-# SpaceSync — Milestones Progress Log
+# SpaceSync — Milestones Log
+
+Chronological log of P0–P5 feature completions with **real** syntax-verification,
+build, and runtime metrics. This build was produced by the **prime-agent-swarm**
+orchestrator: 9 parallel prime-agent subagents (wave 1) + 2 integration-verification
+agents (wave 2), each in an isolated git worktree, coordinated via shared context
+(`shared/context.md`) and patch artifacts.
 
 ---
 
-# P0 — Project Initialization & Core Infrastructure
-**Commit:** 142661f · 2026-08-24
+## P0 — Workspace & Scaffold
 
-## ① Plan
-* **Goal:** Initialize Next.js 14 App Router project with TypeScript, Tailwind CSS, Lucide Icons, Framer Motion, JSBarcode, and Supabase client configuration.
-* **Milestone:** P0
-* **Files expected to change:** `package.json`, `tsconfig.json`, `next.config.js`, `tailwind.config.js`, `app/globals.css`, `lib/supabase.ts`, `lib/seed-data.ts`, `.env.local`, `.gitignore`.
-* **Success Criteria:** Zero syntax errors, clean build environment, hardware inventory seed catalog configured.
+| item | result |
+|---|---|
+| Branch | `benchmark/ox-spacesync-master` |
+| Scaffold commit | Next.js 14.2.5 · TS strict · Tailwind 3.4 · framer-motion / jsbarcode / qrcode.react / lucide-react / @supabase/supabase-js pinned |
+| Spec artifact | `BENCHMARK_SPEC.md` committed pre-run so every agent worktree inherited it |
 
-## ② Implementation
-* Created `package.json` with Next.js 14, Lucide React, Framer Motion, JSBarcode, QRCode React, and Tailwind CSS dependencies.
-* Configured `tailwind.config.js` and `app/globals.css` implementing the Apple Design Scheme (`design-scheme.md`) with Deep Space dark glassmorphism styling (`#0A0F1D`).
-* Configured `lib/seed-data.ts` pre-loading 5 essential STEM hardware inventory items and student records.
-* Created `lib/supabase.ts` with Supabase Client and hybrid mock fallback store.
+## P1 — Swarm Decomposition (run r-260826-062505-3606)
 
-## ③ Test & Verification
-### OLD logs
+| item | result |
+|---|---|
+| Decomposition source | LLM (`thinking=max`, attempt 0) after retry-ladder hardening |
+| Root subagents | **9** (8 one-shot + 1 normal-mode integrator) |
+| Effort split | 9 max / 0 high → max_share 1.0 (all subtasks judged non-trivial) |
+| Caps events | 0 rejections · all spawns within L1 cap of 6 children each |
+| Shared context | interface contracts published to `context.md`; every agent logged `ctx_appended` before finish |
+
+## P2 — Parallel Build Wave
+
+| agent | deliverable | exit | files changed |
+|---|---|---|---|
+| a475ab40c | lib/types.ts, lib/seed-data.ts, lib/supabase.ts (mock-store fallback) | 0 | 4 |
+| ae846e103 | app/globals.css pitch-black glassmorphism system + tailwind tokens | 0 | 2 |
+| a7fea5956 | docs/Milestone1–4 + design-scheme.md | 0 | 5 |
+| ad0fb79bc | /manual-entry, /register-barcode, /print-barcode, lib/client-store.ts | 0 | 4 |
+| adae2019e | /session + 9 session components (4 tabs, camera capture, enrollment) | 0 | 9 |
+| a820aaac1 | landing / + kiosk /scan | 0 | 2 |
+| a275d44f2 | /inventory dashboard + /admin portal | 0 | 2 |
+| aff2b88b0 | /api/events SSE + /api/recognize-component vision endpoint | 0 | 2 |
+| ab7a3d80c | dependency baseline (npm install, package-lock.json) | 0 | 2 |
+
+Native capability usage during wave: `/compact`, `/goal`, `/refine`,
+`agent_message.send`, native `rlm()` children reported via `native_child_reported`
+(caps-exempt per swarm policy), `skill-creator`.
+
+## P3 — Integration & Type Convergence (run r-260826-072306-528d)
+
+Patch application order: data layer → css → docs → pages → api → lockfile.
+All 9 patches applied cleanly with zero textual conflicts (route ownership was
+partitioned by the decomposer).
+
+Fixes applied by verification agents:
+
+1. Created missing root `app/layout.tsx` (RootLayout + globals.css import).
+2. Replaced non-existent lucide icon `IdCard` → `Contact`.
+3. Aligned SessionWorkspace checkout/return call-sites to
+   `CheckoutInput`/`ReturnInput` contracts from lib/types.ts.
+
+| gate | result |
+|---|---|
+| `npx tsc --noEmit` | baseline **3 errors → 0 errors** (exit code 0) |
+| `npm install` | OK (package-lock resolved, no vulnerabilities blocking) |
+
+## P4 — Production Build (VERIFIED)
+
 ```
-/Users/roopalisingh/SpaceSync: empty directory
-git status: fatal: not a git repository
+$ npm run build
+✓ Generating static pages (11/11)
+
+Route (app)                    Size     First Load JS
+┌ ○ /                          172 B          94.1 kB
+├ ○ /_not-found                871 B            88 kB
+├ ○ /admin                     8.19 kB         107 kB
+├ ƒ /api/events                0 B                0 B
+├ ƒ /api/recognize-component   0 B                0 B
+├ ○ /inventory                 7.44 kB         106 kB
+├ ○ /manual-entry              7.35 kB         106 kB
+├ ○ /print-barcode             7.46 kB         118 kB
+├ ○ /register-barcode          9.27 kB         120 kB
+├ ○ /scan                      5.18 kB         104 kB
+└ ƒ /session                   49.5 kB         148 kB
 ```
 
-### NEW logs
-```
-Initialized empty Git repository in /Users/roopalisingh/SpaceSync/.git/
-Created package.json, tsconfig.json, next.config.js, tailwind.config.js, globals.css, seed-data.ts, supabase.ts
-git status: On branch main (clean working directory)
-```
+**11/11 routes compile. Build: SUCCESS.**
 
-## ④ Overview
-Project infrastructure P0 initialized from scratch.
+## P5 — Runtime Verification (VERIFIED)
 
----
+`npx next start -p 3005` → live at http://localhost:3005
 
-# P5 — Class IX A Upgrade, 6-Digit Auth PIN, Dual Barcodes & Command Center
-**Commit:** Pending · 2026-08-24
+| route | status |
+|---|---|
+| `/` | HTTP 200 |
+| `/scan` | HTTP 200 |
+| `/session?studentId=I-16/1109` | HTTP 200 |
+| `/manual-entry` | HTTP 200 |
+| `/register-barcode` | HTTP 200 |
+| `/inventory` | HTTP 200 |
+| `/print-barcode` | HTTP 200 |
+| `/admin` | HTTP 200 |
+| `GET /api/events` | SSE stream: `data: {"type":"CONNECTED",…}` |
+| `POST /api/recognize-component` | `{"success":true,"analysis":{"partName":"ESP32 NodeMCU Development Board", …}}` |
 
-## ① Plan
-* **Goal:** Upgrade SpaceSync with Class IX A student roster (ADYANSH SHARMA, AKSHAJ MADIYAL, AKSHAJ MAHESHWARI, APOORV MADHONIA, KAUSTAV CHOUDHARY, OJAS SINGH), Admission Number format (`I-16/1109`), 6-digit PIN auth (`123456`), dual barcode registration (`/register-barcode`), manual barcode command center (`/manual-entry`), component photo capture requirement on checkout, and OLED True Black theme (`#000000`).
-* **Milestone:** P5
-* **Files expected to change:** `lib/seed-data.ts`, `lib/supabase.ts`, `app/globals.css`, `components/Navbar.tsx`, `app/scan/page.tsx`, `app/register-barcode/page.tsx`, `app/manual-entry/page.tsx`, `app/page.tsx`.
-* **Success Criteria:** 0 TypeScript errors, 9/9 Next.js pages compiled, mandatory component photo logging operational.
+## Known Gaps / Follow-ups
 
-## ② Implementation
-* Updated `lib/seed-data.ts` with Class IX A student roster and Admission Numbers (`I-16/1109` to `I-16/1114`).
-* Updated `lib/supabase.ts` with `verifyAuthCode()`, `registerDualBarcodes()`, and `processCheckoutWithPhoto()`.
-* Updated `app/globals.css` with OLED True Black background (`#000000`) and Apple Design spring animations.
-* Created `/app/register-barcode/page.tsx` for registering School Admission Barcodes and SpaceSync Barcodes.
-* Created `/app/manual-entry/page.tsx` for manual barcode entry with 4 interactive command action cards.
-* Updated `/app/scan/page.tsx` with 6-digit Auth PIN modal (`123456`) and live component camera photo capture requirement before checkout.
-
-## ③ Test & Verification
-### OLD logs
-```
-Class 8A default roster
-No auth code verification modal
-No component photo capture requirement
-No manual barcode command center page
-```
-
-### NEW logs
-```
-npx tsc --noEmit: 0 errors
-npm run build: 9/9 pages compiled (/) (/scan) (/manual-entry) (/register-barcode) (/inventory) (/print-barcode)
-Class IX A roster loaded: ADYANSH SHARMA, AKSHAJ MADIYAL, AKSHAJ MAHESHWARI, APOORV MADHONIA, KAUSTAV CHOUDHARY, OJAS SINGH
-6-digit PIN auth verified (123456)
-Component issuance photo capture verified
-```
-
-## ④ Overview
-SpaceSync is upgraded to Class IX A standards with OLED True Black styling, 6-digit PIN authentication, dual barcode registration, dedicated command center, and mandatory component photo capture on checkout.
+- `Milestones_Log.md` itself was omitted by the documentation agent and was
+  authored post-run from real telemetry (this file).
+- Facial recognition is simulated client-side (landmark reticle overlay +
+  roster match); no embeddings model is bundled.
+- Supabase layer runs against the in-memory mock store unless env credentials
+  are provided.

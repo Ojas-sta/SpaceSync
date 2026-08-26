@@ -1,22 +1,21 @@
-import type { Metadata } from 'next';
-import './globals.css';
+import type { Metadata } from "next";
+import "./globals.css";
+import "./compat.css";
 
 export const metadata: Metadata = {
-  title: 'SpaceSync — Autonomous STEM Lab Inventory & Student Check-Out',
-  description: 'AI-Powered STEM Hardware Inventory Management, Face Recognition Student Check-In, Multimodal Component Analysis, and ID Card Barcode Print Station.',
-  keywords: ['STEM', 'Robotics', 'Inventory Management', 'AI Vision', 'ESP32', 'Arduino', 'Next.js', 'Supabase'],
+  title: "SpaceSync STEM Lab",
+  description:
+    "SpaceSync — Autonomous STEM Lab Kiosk, Inventory Management, and Multimodal AI Vision Inspector.",
 };
 
 export default function RootLayout({
   children,
-}: {
+}: Readonly<{
   children: React.ReactNode;
-}) {
+}>) {
   return (
-    <html lang="en" className="dark">
-      <body className="bg-space-950 text-gray-100 antialiased min-h-screen selection:bg-cyan-500 selection:text-space-950">
-        {children}
-      </body>
+    <html lang="en">
+      <body>{children}</body>
     </html>
   );
 }
