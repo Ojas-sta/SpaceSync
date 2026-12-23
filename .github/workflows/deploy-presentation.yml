@@ -1,0 +1,75 @@
+name: Deploy SpaceSync Keynote to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "presentation/**"
+      - ".github/workflows/deploy-presentation.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "presentation/**"
+      - ".github/workflows/deploy-presentation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate Keynote Assets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify presentation files and linked assets
+        run: |
+          test -f presentation/index.html
+          test -f presentation/SpaceSync_Keynote.pptx
+          for asset in \
+            kiosk-hero.svg \
+            vision-lens.svg \
+            cr80-card.svg \
+            kiosk-front.svg \
+            hw-layer-1-servo.svg \
+            hw-layer-2-ultrasonic.svg \
+            hw-layer-3-imu.svg \
+            hw-layer-4-esp32.svg; do
+            test -f "presentation/assets/$asset" || (echo "Missing presentation/assets/$asset" && exit 1)
+            grep -q "assets/$asset" presentation/index.html || (echo "Unlinked asset: $asset" && exit 1)
+          done
+          echo "All keynote files and seamless SVG assets verified."
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.event_name != 'pull_request'
+    needs: validate
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload presentation artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./presentation
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
