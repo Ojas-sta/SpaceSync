@@ -1,68 +1,43 @@
-# SpaceSync — AI-Powered STEM Lab Inventory & Student Check-Out Station
+# SpaceSync
 
-SpaceSync is a production-ready Web Application designed for STEM robotics labs and school makerspaces. It automates hardware check-outs, student attendance logging, AI multimodal component identification, pinout guides, real-time inventory tracking, and student ID card barcode generation.
+Next.js 14 STEM lab inventory and check-out station combining multimodal Gemini/OpenRouter vision component identification, SSE real-time stock tracking, Supabase persistence, and ISO/IEC 7810 ID-1 badge printing.
 
----
+*(No license file committed yet — add `LICENSE` before adding a license badge.)*
 
-## Key Features
+Live demo: [space-sync-weld.vercel.app](https://space-sync-weld.vercel.app)
 
-1. **Student Identification & Logging (`/scan`)**:
-   - Live camera face recognition check-in for Class 8A students.
-   - Instant barcode scan fallback using student ID card QR/Code 128 codes.
-   - Shared Kiosk Admin PIN lock modal (`8888`) for security.
+## Verified Benchmarks
 
-2. **Multimodal AI Vision Component Checkout (`/api/recognize-component`)**:
-   - Live snapshot image capture of borrowed hardware components.
-   - Integrates OpenRouter / Google Gemini Vision API to analyze part numbers, pinouts, operating voltage limits, and safety instructions.
+| Metric | Value | Source / Verification |
+| :--- | :--- | :--- |
+| Stack | Next.js `14` (App Router), React `18`, TypeScript `5`, Supabase PostgreSQL | `package.json` & `README.md` |
+| ID card print precision | `85.60mm × 53.98mm` ISO/IEC 7810 ID-1 Code 128 + QR | `/print-barcode` |
+| Real-time sync & AI vision | Server-Sent Events (SSE) + `/api/recognize-component` (OpenRouter / Gemini) | `/inventory` & API route |
 
-3. **Real-Time Lab Inventory Dashboard (`/inventory`)**:
-   - Live inventory table showing total stock, available units, active checkouts, low-stock alerts, and overdue returns.
-   - Category filtering (Microcontrollers, Sensors, Actuators, Power) and real-time Server-Sent Events (SSE) stream.
+## Demo
 
-4. **Student ID Card Barcode Print Station (`/print-barcode`)**:
-   - Generates scannable Code 128 and QR code badge backings.
-   - Formatted precisely to ISO/IEC 7810 ID-1 standard PVC card backing dimensions (**85.60mm × 53.98mm**).
+![SpaceSync Kiosk Flow](/docs/demo.gif)
 
----
+## Architecture & Trade-offs
 
-## Technology Stack
+- **Multimodal component checkout:** Captures live hardware snapshots and routes them through `/api/recognize-component` to identify part numbers, pinouts, voltage limits, and safety notes.
+- **Hybrid persistence:** Backs inventory state with Supabase PostgreSQL while keeping a local demo fallback store so kiosk flows still run when cloud DB credentials are absent.
+- **Dual check-in path:** Pairs live camera recognition with Code 128 / QR barcode fallback and a shared kiosk admin PIN gate for fast lab turnover.
+- **Trade-off:** Demo-mode kiosk PIN (`8888`) and local fallback simplify makerspace deployment, so production multi-school deployments must replace shared PIN auth with proper RBAC.
 
-- **Framework**: Next.js 14 (App Router, React 18, TypeScript 5)
-- **Styling**: Tailwind CSS + Apple Design Scheme (`design-scheme.md`) Dark Glassmorphism (`#0A0F1D`)
-- **Database**: Supabase PostgreSQL + Hybrid local demo fallback store
-- **AI & Vision**: Multimodal Vision API (OpenRouter / Google Gemini Studio)
-- **Barcode & Print Engine**: `jsbarcode`, `qrcode.react`, and CSS print media queries
-- **Hosting**: Vercel Serverless & Edge Functions
-
----
-
-## Pre-Populated Seed Data
-
-1. **ESP32 NodeMCU Development Board** (MCU-ESP32-DEV | 3.3V | Qty: 15)
-2. **Arduino Uno R3 Microcontroller** (MCU-ARD-UNO-R3 | 5V | Qty: 20)
-3. **MPU6050 6-Axis Gyroscope & Accelerometer** (SEN-IMU-6050 | 3.3V-5V | Qty: 12)
-4. **SG90 Micro Servo Motor 9g** (ACT-SER-SG90 | 4.8V-6V | Qty: 30)
-5. **HC-SR04 Ultrasonic Distance Sensor** (SEN-ULT-HCSR04 | 5V | Qty: 25)
-
----
-
-## Step-by-Step Repository Setup & Vercel Deployment
+## Quickstart
 
 ```bash
-# 1. Clone repository
-git clone https://github.com/your-org/SpaceSync.git
+git clone https://github.com/Ojas-sta/SpaceSync.git
 cd SpaceSync
-
-# 2. Install dependencies
 npm install
-
-# 3. Configure environment variables
 cp .env.local.example .env.local
-
-# 4. Run local development server
 npm run dev
 # Open http://localhost:3000
+```
 
-# 5. Vercel CLI Deployment
+Production deploy:
+
+```bash
 npx vercel --prod
 ```
